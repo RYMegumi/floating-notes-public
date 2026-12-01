@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './styles.css'
+import './focus.css'
 
 // Paint the correct platform style on the very first frame, before the async
 // bootstrap payload arrives. The bootstrap value remains authoritative.

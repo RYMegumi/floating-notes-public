@@ -6,10 +6,13 @@
 
 打开 Supabase Dashboard → **SQL Editor** → New query。
 
-依次运行两个迁移：
+依次运行三个迁移：
 
 1. [`migrations/001_tasks.sql`](migrations/001_tasks.sql)
 2. [`migrations/002_notes.sql`](migrations/002_notes.sql)
+3. [`migrations/003_task_focus_time.sql`](migrations/003_task_focus_time.sql)
+
+如果已经建过前两张表，只需要补跑第三个迁移。
 
 正常结果：`Success. No rows returned`。
 

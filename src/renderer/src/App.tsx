@@ -97,6 +97,8 @@ export default function App() {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [collapsedNoteIds, setCollapsedNoteIds] = useState<Set<string>>(() => new Set())
   const [focusedId, setFocusedId] = useState<string | null>(null)
+  const [focusStartedAt, setFocusStartedAt] = useState<number | null>(null)
+  const [focusElapsedMs, setFocusElapsedMs] = useState(0)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null)
@@ -118,6 +120,9 @@ export default function App() {
   const toastIdRef = useRef(0)
   const toastTimerRef = useRef<number | null>(null)
   const highlightTimerRef = useRef<number | null>(null)
+  const focusSessionRef = useRef<{ taskId: string; startedAt: number } | null>(null)
+  const finishFocusRef = useRef<() => void>(() => {})
+  const commitTasksRef = useRef<(updater: (previous: Task[]) => Task[]) => Task[]>(() => [])
 
   const dismissToast = useCallback((id?: number) => {
     setToast((current) => {
@@ -183,7 +188,7 @@ export default function App() {
       if (!alive) return
       setView('settings')
       setComposer(null)
-      setFocusedId(null)
+      finishFocusRef.current()
       setExpandedId(null)
       setContextMenu(null)
     })
@@ -193,7 +198,7 @@ export default function App() {
       setMainTab('tasks')
       setNoteEdit(null)
       setEditingKeywordsId(null)
-      setFocusedId(null)
+      finishFocusRef.current()
       setContextMenu(null)
       setComposer({ kind: 'task', mode: 'create' })
     })
@@ -203,7 +208,7 @@ export default function App() {
       setMainTab('notes')
       setNoteEdit(null)
       setEditingKeywordsId(null)
-      setFocusedId(null)
+      finishFocusRef.current()
       setContextMenu(null)
       setComposer({ kind: 'note', mode: 'create' })
     })
@@ -349,7 +354,7 @@ export default function App() {
 
   useEffect(() => {
     if (focusedId && !tasks.some((task) => task.id === focusedId && !task.archivedAt)) {
-      setFocusedId(null)
+      finishFocusRef.current()
     }
   }, [focusedId, tasks])
 
@@ -362,6 +367,21 @@ export default function App() {
     [activeTasks, focusedId]
   )
   const focusedMode = Boolean(focusedTask)
+
+  useEffect(() => {
+    if (!focusedTask || focusStartedAt === null) {
+      setFocusElapsedMs(0)
+      return
+    }
+    const base = focusedTask.focusMs ?? 0
+    const tick = () => {
+      setFocusElapsedMs(base + Math.max(0, Date.now() - focusStartedAt))
+    }
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timer)
+  }, [focusedTask, focusStartedAt])
+
   const composerTask =
     composer?.kind === 'task' && composer.mode === 'edit'
       ? tasks.find((task) => task.id === composer.taskId)
@@ -393,6 +413,37 @@ export default function App() {
     },
     [showToast, t]
   )
+
+  useEffect(() => {
+    commitTasksRef.current = commitTasks
+  }, [commitTasks])
+
+  const finishFocus = useCallback(() => {
+    const session = focusSessionRef.current
+    focusSessionRef.current = null
+    setFocusedId(null)
+    setFocusStartedAt(null)
+    setFocusElapsedMs(0)
+    if (!session) return
+    const elapsed = Math.max(0, Date.now() - session.startedAt)
+    if (elapsed <= 0) return
+    const stamp = new Date().toISOString()
+    commitTasksRef.current((previous) =>
+      previous.map((task) =>
+        task.id === session.taskId && !task.archivedAt
+          ? {
+              ...task,
+              focusMs: (task.focusMs ?? 0) + elapsed,
+              updatedAt: stamp
+            }
+          : task
+      )
+    )
+  }, [])
+
+  useEffect(() => {
+    finishFocusRef.current = finishFocus
+  }, [finishFocus])
 
   const commitNotes = useCallback(
     (updater: (previous: Note[]) => Note[]) => {
@@ -452,11 +503,11 @@ export default function App() {
     setComposer(null)
     setNoteEdit(null)
     setEditingKeywordsId(null)
-    setFocusedId(null)
+    finishFocus()
     setExpandedId(null)
     setContextMenu(null)
     setDeleteTarget(null)
-  }, [])
+  }, [finishFocus])
 
   const closeContextMenu = useCallback(() => {
     setContextMenu(null)
@@ -473,11 +524,11 @@ export default function App() {
     setNoteEdit(null)
     setEditingKeywordsId(null)
     setExpandedId(null)
-    setFocusedId(null)
+    finishFocus()
     setContextMenu(null)
     setDeleteTarget(null)
     setHighlightedId(null)
-  }, [])
+  }, [finishFocus])
 
   const showAddComposer = useCallback(
     (kind: MainTab) => {
@@ -485,12 +536,12 @@ export default function App() {
       setMainTab(kind)
       setNoteEdit(null)
       setEditingKeywordsId(null)
-      setFocusedId(null)
+      finishFocus()
       setContextMenu(null)
       setExpandedId(null)
       setComposer({ kind: kind === 'notes' ? 'note' : 'task', mode: 'create' })
     },
-    [view]
+    [finishFocus, view]
   )
 
   const openAddComposer = useCallback(() => {
@@ -507,17 +558,17 @@ export default function App() {
     if (task.archivedAt) return
     setNoteEdit(null)
     setEditingKeywordsId(null)
-    setFocusedId(null)
+    finishFocus()
     setExpandedId(task.id)
     setContextMenu(null)
     setComposer({ kind: 'task', mode: 'edit', taskId: task.id })
-  }, [])
+  }, [finishFocus])
 
   const startNoteEdit = useCallback(
     (noteId: string, focus: 'title' | 'content' = 'title', caret?: number) => {
       const note = notesRef.current.find((item) => item.id === noteId && !item.archivedAt)
       if (!note) return
-      setFocusedId(null)
+      finishFocus()
       setComposer(null)
       setEditingKeywordsId(null)
       setCollapsedNoteIds((current) => {
@@ -533,7 +584,7 @@ export default function App() {
         ...(caret !== undefined ? { caret } : {})
       })
     },
-    []
+    [finishFocus]
   )
 
   const saveNoteEdit = useCallback(
@@ -671,13 +722,28 @@ export default function App() {
     (taskId: string) => {
       const target = tasksRef.current.find((task) => task.id === taskId)
       if (!target || target.archivedAt) return
+      const session = focusSessionRef.current
+      const elapsed =
+        session?.taskId === taskId ? Math.max(0, Date.now() - session.startedAt) : 0
+      if (session?.taskId === taskId) {
+        focusSessionRef.current = null
+        setFocusedId(null)
+        setFocusStartedAt(null)
+        setFocusElapsedMs(0)
+      }
       const stamp = new Date().toISOString()
       commitTasks((previous) =>
         previous.map((task) =>
-          task.id === taskId ? { ...task, archivedAt: stamp, updatedAt: stamp } : task
+          task.id === taskId
+            ? {
+                ...task,
+                archivedAt: stamp,
+                updatedAt: stamp,
+                focusMs: (task.focusMs ?? 0) + elapsed
+              }
+            : task
         )
       )
-      setFocusedId((current) => (current === taskId ? null : current))
       setExpandedId((current) => (current === taskId ? null : current))
       setContextMenu(null)
       showToast(t('任务已归档，可在设置中随时找回'), {
@@ -763,7 +829,12 @@ export default function App() {
   const enterFocus = useCallback(
     (taskId: string) => {
       if (!tasksRef.current.some((task) => task.id === taskId && !task.archivedAt)) return
+      if (focusSessionRef.current?.taskId === taskId) return
+      if (focusSessionRef.current) finishFocus()
+      const startedAt = Date.now()
+      focusSessionRef.current = { taskId, startedAt }
       setFocusedId(taskId)
+      setFocusStartedAt(startedAt)
       setExpandedId(taskId)
       setComposer(null)
       setNoteEdit(null)
@@ -775,12 +846,10 @@ export default function App() {
           ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       }, 50)
     },
-    []
+    [finishFocus]
   )
 
-  const exitFocus = useCallback(() => {
-    setFocusedId(null)
-  }, [])
+  const exitFocus = finishFocus
 
   const toggleExpanded = useCallback((taskId: string) => {
     setExpandedId((current) => (current === taskId ? null : taskId))
@@ -822,6 +891,7 @@ export default function App() {
             note: draft.body,
             important: draft.important,
             urgent: draft.urgent,
+            focusMs: 0,
             createdAt: stamp,
             updatedAt: null,
             archivedAt: null
@@ -916,7 +986,7 @@ export default function App() {
       }
       if (focusedId) {
         event.preventDefault()
-        setFocusedId(null)
+        finishFocus()
         return
       }
       if (expandedId) {
@@ -933,6 +1003,7 @@ export default function App() {
     deleteTarget,
     editingKeywordsId,
     expandedId,
+    finishFocus,
     focusedId,
     loading,
     noteEdit,
@@ -1052,7 +1123,9 @@ export default function App() {
 
           {mainTab === 'tasks' ? (
             <>
-              {focusedTask && <FocusBanner title={focusedTask.title} onExit={exitFocus} />}
+              {focusedTask && (
+                <FocusBanner elapsedMs={focusElapsedMs} onExit={exitFocus} />
+              )}
 
               {activeTasks.length === 0 ? (
                 composer ? null : <EmptyState onAdd={openAddComposer} />

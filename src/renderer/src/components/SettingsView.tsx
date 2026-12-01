@@ -28,6 +28,7 @@ import type {
 } from '@shared/types'
 import { useI18n } from '../i18n'
 import { formatArchiveTime } from '../utils/date'
+import { formatFocusDuration } from '../utils/focus'
 
 interface SettingsViewProps {
   settings: AppSettings
@@ -724,6 +725,13 @@ export function SettingsView({
                           )}
                           {urgent && (
                             <span className="archive-flag archive-flag--urgent">{t('紧急')}</span>
+                          )}
+                          {isTask && (
+                            <span className="archive-focus-time">
+                              {t('完成用时 {duration}', {
+                                duration: formatFocusDuration(entry.task.focusMs ?? 0, language)
+                              })}
+                            </span>
                           )}
                         </div>
                       </article>

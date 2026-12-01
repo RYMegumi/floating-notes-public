@@ -10,6 +10,7 @@ export interface Task {
   note: string
   important: boolean
   urgent: boolean
+  focusMs: number
   createdAt: string
   updatedAt: string | null
   archivedAt: string | null

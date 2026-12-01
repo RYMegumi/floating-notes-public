@@ -300,6 +300,12 @@ try {
     }
   })
   check(await page.locator('.app--focus-mode').count() === 1, '专注模式已开启')
+  check(await page.locator('.focus-banner__title').count() === 0, '专注顶部不再显示任务标题')
+  const focusTimerStart = await page.locator('.focus-banner__timer').innerText()
+  check(/^\d{2}:\d{2}$/.test(focusTimerStart), '专注顶部显示计时器')
+  await page.waitForTimeout(1200)
+  const focusTimerLater = await page.locator('.focus-banner__timer').innerText()
+  check(focusTimerLater !== focusTimerStart, '专注计时器会随时间增长')
   check(await page.locator('.task.is-dimmed').count() === 7, '专注模式下其余任务全部变暗')
   const dimOpacity = await page.locator('.task.is-dimmed').first().evaluate((element) => {
     return Number.parseFloat(window.getComputedStyle(element).opacity)
@@ -320,6 +326,11 @@ try {
   check(sizeAfterFocus[1] <= 860, '自动高度不超过设定上限')
 
   const archiveTarget = page.locator('.task', { hasText: '更新个人作品集首页' })
+  await archiveTarget.locator('.task__summary').click()
+  await waitForWindowSettled(250)
+  await archiveTarget.getByRole('button', { name: '专注模式' }).click()
+  await waitForWindowSettled(300)
+  await page.waitForTimeout(1200)
   await archiveTarget.click({ button: 'right' })
   await page.locator('.context-menu').waitFor({ state: 'visible' })
   await page.getByRole('menuitem', { name: /归档/ }).click()
@@ -339,6 +350,19 @@ try {
   check(
     await page.locator('.archive-item', { hasText: '更新个人作品集首页' }).count() === 1,
     '设置页展开后可查看已归档任务'
+  )
+  const archivedFocus = page
+    .locator('.archive-item', { hasText: '更新个人作品集首页' })
+    .locator('.archive-focus-time')
+  check((await archivedFocus.count()) === 1, '归档项显示完成用时')
+  check((await archivedFocus.innerText()).includes('用时'), '归档项包含完成用时文案')
+  check(!(await archivedFocus.innerText()).includes('0 分钟'), '完成用时记录实际专注时间')
+  const persistedAfterArchive = JSON.parse(
+    fs.readFileSync(path.join(dataDir, 'tasks.json'), 'utf8')
+  )
+  check(
+    persistedAfterArchive.tasks.find((task) => task.title === '更新个人作品集首页')?.focusMs > 0,
+    '完成用时已持久化到任务文件'
   )
   const settingsText = await page.locator('.settings-view').innerText()
   check(

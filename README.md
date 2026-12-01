@@ -18,6 +18,7 @@ A frameless desktop to-do note for Windows and macOS.
 ### 功能
 
 - **待办**：只显示标题，点击展开备注；支持重要/紧急排序、归档、恢复和专注模式。
+- **专注计时**：专注时显示累计用时；归档后在设置页显示该任务的完成用时。
 - **随记**：记录临时想法，支持关键词、编辑和归档。
 - **AI 关键词**：通过 DeepSeek 提取随记关键词，API Key 使用系统安全存储保存在本机。
 - **中文 / English**：界面默认跟随系统语言，也可以在设置中手动切换。
@@ -103,6 +104,7 @@ A quiet desktop to-do note that stays within reach.
 ### Features
 
 - **Tasks**: Titles only, click to open details; priority sorting, archive, restore, and focus mode.
+- **Focus timer**: Shows accumulated focus time while focusing, and records the total time in the archive.
 - **Notes**: Capture quick thoughts, edit keywords, and archive when done.
 - **AI keywords**: Extract keywords from notes with DeepSeek. The API key is encrypted with the system secure storage and stays on this device.
 - **Chinese / English**: The UI follows the system language by default, with a manual switch in Settings.

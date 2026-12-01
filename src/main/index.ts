@@ -778,6 +778,10 @@ function validateTaskList(input: unknown[]): Task[] {
           : '',
       important: value.important === true,
       urgent: value.urgent === true,
+      focusMs:
+        typeof value.focusMs === 'number' && Number.isFinite(value.focusMs) && value.focusMs > 0
+          ? Math.round(value.focusMs)
+          : 0,
       createdAt,
       updatedAt: validIsoDate(value.updatedAt),
       archivedAt: validIsoDate(value.archivedAt)

@@ -34,6 +34,7 @@ interface CloudTaskRow {
   note: string | null
   important: boolean
   urgent: boolean
+  focus_ms: number | string | null
   created_at: string
   updated_at: string
   archived_at: string | null
@@ -97,6 +98,7 @@ function toRow(task: Task): Omit<CloudTaskRow, 'updated_at' | 'deleted_at' | 'us
     note: task.note,
     important: task.important,
     urgent: task.urgent,
+    focus_ms: Math.max(0, Math.round(task.focusMs ?? 0)),
     created_at: task.createdAt,
     archived_at: task.archivedAt
   }
@@ -109,6 +111,7 @@ function fromRow(row: CloudTaskRow): Task {
     note: row.note ?? '',
     important: row.important === true,
     urgent: row.urgent === true,
+    focusMs: Math.max(0, Number(row.focus_ms) || 0),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     archivedAt: row.archived_at
@@ -576,7 +579,7 @@ export class AccountService {
     if (!this.client) return []
     const { data, error } = await this.client
       .from('tasks')
-      .select('id,title,note,important,urgent,created_at,updated_at,archived_at,deleted_at')
+      .select('id,title,note,important,urgent,focus_ms,created_at,updated_at,archived_at,deleted_at')
       .order('updated_at', { ascending: true })
     if (error) throw new Error(this.dataError(error.message))
     return Array.isArray(data) ? (data as CloudTaskRow[]) : []

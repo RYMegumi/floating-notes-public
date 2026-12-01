@@ -199,6 +199,8 @@ const EN: Record<string, string> = {
   "恢复到随记": "Restore to notes",
   "恢复 {title}": "Restore {title}",
   "永久删除 {title}": "Permanently delete {title}",
+  "用时 {duration}": "Time spent {duration}",
+  "完成用时 {duration}": "Time spent {duration}",
   "数据": "Data",
   "AI 关键词": "AI keywords",
   "中文": "Chinese",

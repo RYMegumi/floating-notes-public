@@ -50,6 +50,11 @@ function cleanText(value: unknown, maxLength: number): string {
   return value.replace(/\r\n/g, '\n').trim().slice(0, maxLength)
 }
 
+function cleanFocusMs(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0
+  return Math.round(value)
+}
+
 function cleanTask(value: unknown): Task | null {
   if (!isRecord(value)) return null
 
@@ -65,6 +70,7 @@ function cleanTask(value: unknown): Task | null {
     note: cleanText(value.note, 20_000),
     important: value.important === true,
     urgent: value.urgent === true,
+    focusMs: cleanFocusMs(value.focusMs),
     createdAt,
     updatedAt: validDate(value.updatedAt),
     archivedAt: validDate(value.archivedAt)
@@ -182,6 +188,7 @@ export class LocalStore {
         note: task.note,
         important: task.important,
         urgent: task.urgent,
+        focusMs: task.focusMs,
         createdAt: task.createdAt,
         updatedAt: task.updatedAt,
         archivedAt: task.archivedAt
