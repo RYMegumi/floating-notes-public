@@ -86,6 +86,7 @@ let materialSupported = material !== 'solid'
 let positionSaveTimer: NodeJS.Timeout | null = null
 let lastAppliedHeight = 0
 let windowPage: WindowPage = 'tasks'
+let normalSizeBeforeFocus: { page: WindowPage; size: WindowSize } | null = null
 let normalWindowSizes: Partial<Record<WindowTab, WindowSize>> = {}
 let lastNotesHeight: number | undefined
 let animateNextAutoResize = false
@@ -148,7 +149,7 @@ async function startApp(): Promise<void> {
   tasks = loaded.tasks
   notes = loaded.notes
   settings = loaded.settings
-  normalWindowSizes = process.platform === 'darwin' ? { ...settings.windowSizes } : {}
+  normalWindowSizes = { ...settings.windowSizes }
   lastNotesHeight = settings.notesAutoHeight
   language = isLanguage(forcedLanguage)
     ? forcedLanguage
@@ -392,6 +393,7 @@ function createMainWindow(): void {
   window.on('closed', () => {
     mainWindow = null
     windowPage = 'tasks'
+    normalSizeBeforeFocus = null
   })
 
   window.on('show', () => {
@@ -763,31 +765,62 @@ function registerIpc(): void {
   ipcMain.on('window:resize', (event, height: unknown, page: unknown) => {
     if (!isTrustedSender(event.sender.id)) return
     if (typeof height !== 'number' || !Number.isFinite(height)) return
-    if (process.platform === 'darwin' && page !== windowPage) return
+    if ((process.platform === 'darwin' || process.platform === 'win32') && page !== windowPage) {
+      return
+    }
     resizeWindowToContent(height)
   })
 
   ipcMain.on('window:page', (event, page: unknown) => {
-    if (process.platform !== 'darwin' || !isTrustedSender(event.sender.id)) return
+    if (
+      (process.platform !== 'darwin' && process.platform !== 'win32') ||
+      !isTrustedSender(event.sender.id)
+    ) {
+      return
+    }
     if (page !== 'tasks' && page !== 'notes' && page !== 'settings' && page !== 'focus') return
     if (page === windowPage) return
     const previous = windowPage
+    if (page === 'focus' && previous !== 'focus' && mainWindow && !mainWindow.isDestroyed()) {
+      const [width = WIDGET_WIDTH, height = 520] = mainWindow.getContentSize()
+      normalSizeBeforeFocus = { page: previous, size: { width, height } }
+    }
     windowPage = page
     if (page === 'focus' || previous === 'focus') {
       updateSettings({ alwaysOnTop: page === 'focus' }, 'main')
     }
+    if (
+      previous === 'focus' &&
+      page !== 'focus' &&
+      normalSizeBeforeFocus?.page === page
+    ) {
+      resizePageWindow(normalSizeBeforeFocus.size, false)
+      normalSizeBeforeFocus = null
+      return
+    }
+    if (previous === 'focus') normalSizeBeforeFocus = null
     restorePageWindowSize(page !== 'focus' && previous !== 'focus')
   })
 
   ipcMain.on('window:manual-resize', (event, page: unknown, size: unknown, remember: unknown) => {
-    if (process.platform !== 'darwin' || !isTrustedSender(event.sender.id)) return
+    if (
+      (process.platform !== 'darwin' && process.platform !== 'win32') ||
+      !isTrustedSender(event.sender.id)
+    ) {
+      return
+    }
     if (page !== windowPage) return
     const profile = windowPage === 'settings' ? 'notes' : windowPage
     if (size === null && profile !== 'focus') {
       if (!normalWindowSizes[profile]) return
       delete normalWindowSizes[profile]
       rememberWindowSize(profile, undefined)
-      restorePageWindowSize(false)
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        resizePageWindow(
+          { width: WIDGET_WIDTH, height: mainWindow.getContentSize()[1] ?? 520 },
+          false
+        )
+      }
       broadcastSettings('main')
       return
     }
@@ -990,7 +1023,7 @@ function sendTheme(theme: ThemeInfo): void {
 }
 
 function effectiveSettings(): AppSettings {
-  const current = process.platform === 'darwin' ? { ...settings, windowSizes: normalWindowSizes } : settings
+  const current = { ...settings, windowSizes: normalWindowSizes }
   if (windowPage !== 'focus' || !mainWindow || mainWindow.isDestroyed()) return current
   return { ...current, alwaysOnTop: mainWindow.isAlwaysOnTop() }
 }

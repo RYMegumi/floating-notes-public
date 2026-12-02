@@ -162,8 +162,13 @@ export default function App() {
 
   useEffect(() => {
     let alive = true
-    const compactFocusIsActive = () =>
-      document.documentElement.dataset.platform === 'darwin' && focusSessionRef.current !== null
+    const compactFocusIsActive = () => {
+      const currentPlatform = document.documentElement.dataset.platform
+      return (
+        (currentPlatform === 'darwin' || currentPlatform === 'win32') &&
+        focusSessionRef.current !== null
+      )
+    }
 
     const unsubscribeTheme = window.fujian.onThemeChanged((nextTheme) => {
       if (!alive) return
@@ -308,17 +313,22 @@ export default function App() {
   )
   const focusedMode = Boolean(focusedTask)
   const platform = appMeta?.platform
-  const compactFocus = platform === 'darwin' && focusedMode
+  const windowControls = platform === 'darwin' || platform === 'win32'
+  const compactFocus = windowControls && focusedMode
   const windowPage: WindowPage = compactFocus ? 'focus' : view === 'settings' ? 'settings' : mainTab
-  const manualSize = platform === 'darwin' &&
+  const manualSize = windowControls &&
     (windowPage === 'settings' || Boolean(settings.windowSizes?.[mainTab]))
 
   useLayoutEffect(() => {
-    if (platform === 'darwin') window.fujian.setWindowPage(windowPage)
-  }, [platform, windowPage])
+    if (windowControls) window.fujian.setWindowPage(windowPage)
+  }, [windowControls, windowPage])
 
   useEffect(() => {
     if (compactFocus || manualSize) return
+    const pageTimer = window.setTimeout(() => {
+      window.fujian.setWindowPage(windowPage)
+      window.dispatchEvent(new Event('resize'))
+    }, 120)
     let frame = 0
     let lastHeight = 0
 
@@ -331,7 +341,7 @@ export default function App() {
         (Number.parseFloat(bodyStyle.paddingTop) || 0) +
         (Number.parseFloat(bodyStyle.paddingBottom) || 0)
       const previousWidth = target.style.width
-      const measureAtDefaultWidth = platform === 'darwin' && window.innerWidth !== DEFAULT_WINDOW_WIDTH
+      const measureAtDefaultWidth = windowControls && window.innerWidth !== DEFAULT_WINDOW_WIDTH
       if (measureAtDefaultWidth) {
         const horizontalPadding =
           (Number.parseFloat(bodyStyle.paddingLeft) || 0) +
@@ -361,9 +371,10 @@ export default function App() {
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', schedule)
+      window.clearTimeout(pageTimer)
       if (frame) window.cancelAnimationFrame(frame)
     }
-  }, [compactFocus, loading, manualSize, platform, windowPage])
+  }, [compactFocus, loading, manualSize, windowControls, windowPage])
 
   useEffect(() => {
     if (!highlightedId) return
@@ -865,7 +876,7 @@ export default function App() {
       setNoteEdit(null)
       setEditingKeywordsId(null)
       setContextMenu(null)
-      if (platform !== 'darwin') {
+      if (!windowControls) {
         window.setTimeout(() => {
           document
             .querySelector<HTMLElement>(`[data-task-id="${window.CSS.escape(taskId)}"]`)
@@ -873,7 +884,7 @@ export default function App() {
         }, 50)
       }
     },
-    [finishFocus, platform]
+    [finishFocus, windowControls]
   )
 
   const exitFocus = finishFocus
@@ -1120,7 +1131,7 @@ export default function App() {
   const windowClasses = [
     `app app--${material}`,
     focusedMode && 'app--focus-mode',
-    platform === 'darwin' && 'app--resizable',
+    windowControls && 'app--resizable',
     manualSize && 'app--manual-size'
   ].filter(Boolean).join(' ')
 
@@ -1332,7 +1343,7 @@ export default function App() {
         />
       )}
 
-        {platform === 'darwin' && (
+        {windowControls && (
           <WindowResizeHandle
             label={t('调整窗口大小')}
             resetHint={t('双击恢复默认大小')}

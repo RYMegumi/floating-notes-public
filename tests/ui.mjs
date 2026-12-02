@@ -306,8 +306,31 @@ try {
   await page.waitForTimeout(1200)
   const focusTimerLater = await page.locator('.focus-banner__timer').innerText()
   check(focusTimerLater !== focusTimerStart, '专注计时器会随时间增长')
-  if (process.platform === 'darwin') {
+  const compactPlatform = process.platform === 'darwin' || process.platform === 'win32'
+  if (compactPlatform) {
     check(await page.locator('.app--compact-focus .task').count() === 1, '极简窗口只展示当前任务')
+    check(
+      await page.locator('.topbar, .main-switch, .task__meta').count() === 0,
+      '极简专注隐藏完整界面入口和元数据'
+    )
+    check(
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isAlwaysOnTop()),
+      '进入专注时自动开启窗口置顶'
+    )
+    const unpinButton = page.getByRole('button', { name: '取消窗口置顶', exact: true })
+    const pinButton = page.getByRole('button', { name: '窗口置顶', exact: true })
+    await unpinButton.click()
+    await page.waitForTimeout(250)
+    check(
+      !(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isAlwaysOnTop())),
+      '专注期间可手动取消置顶'
+    )
+    await pinButton.click()
+    await page.waitForTimeout(250)
+    check(
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isAlwaysOnTop()),
+      '极简专注中的图钉会更新原生窗口状态'
+    )
   } else {
     check(await page.locator('.task.is-dimmed').count() === 7, '专注模式下其余任务全部变暗')
     const dimOpacity = await page.locator('.task.is-dimmed').first().evaluate((element) => {
@@ -327,8 +350,39 @@ try {
   const sizeAfterFocus = await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].getContentSize()
   )
-  check(sizeAfterFocus[1] > initialSize[1], '展开详情后窗口高度自动增长')
+
+  if (compactPlatform) {
+    check(sizeAfterFocus[1] >= initialSize[1], '退出专注恢复普通窗口高度')
+    check(
+      !(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isAlwaysOnTop())),
+      '退出专注时自动关闭窗口置顶'
+    )
+  } else {
+    check(sizeAfterFocus[1] > initialSize[1], '展开详情后窗口高度自动增长')
+  }
   check(sizeAfterFocus[1] <= 860, '自动高度不超过设定上限')
+
+  if (compactPlatform) {
+    const resizeHandle = page.getByRole('button', { name: '调整窗口大小', exact: true })
+    check((await resizeHandle.count()) === 1, '普通窗口提供尺寸调整手柄')
+    const sizeBeforeResize = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].getContentSize()
+    )
+    await resizeHandle.focus()
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(350)
+    const sizeAfterResize = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].getContentSize()
+    )
+    check(sizeAfterResize[0] > sizeBeforeResize[0], '可以手动调整普通窗口宽度')
+    check(await page.locator('.app--manual-size').count() === 1, '手动调整后进入固定尺寸模式')
+    await resizeHandle.dblclick()
+    await page.waitForTimeout(350)
+    const sizeAfterReset = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].getContentSize()
+    )
+    check(sizeAfterReset[0] === 408, '双击恢复默认窗口宽度')
+  }
 
   const archiveTarget = page.locator('.task', { hasText: '更新个人作品集首页' })
   await archiveTarget.locator('.task__summary').click()
@@ -336,7 +390,7 @@ try {
   await archiveTarget.getByRole('button', { name: '专注模式' }).click()
   await waitForWindowSettled(300)
   await page.waitForTimeout(1200)
-  if (process.platform === 'darwin') {
+  if (compactPlatform) {
     await archiveTarget.getByRole('button', { name: '归档', exact: true }).click()
   } else {
     await archiveTarget.click({ button: 'right' })

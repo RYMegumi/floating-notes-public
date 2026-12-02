@@ -37,7 +37,7 @@
   color: var(--text-2);
 }
 
-:root[data-platform="darwin"] .app--compact-focus .pin-button {
+.app--compact-focus .pin-button {
   width: 24px;
   height: 24px;
   margin-left: auto;
@@ -88,7 +88,7 @@
   overflow: visible;
 }
 
-:root[data-platform="darwin"] .compact-focus__actions {
+.compact-focus__actions {
   grid-row: 3;
   gap: 8px;
   min-height: 32px;
