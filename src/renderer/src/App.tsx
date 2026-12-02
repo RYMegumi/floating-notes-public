@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { CircleAlert, RefreshCw, X } from 'lucide-react'
 import { translate, type Language } from '@shared/i18n'
+import { DEFAULT_WINDOW_WIDTH } from '@shared/types'
 import type {
   AccountActionResult,
   AccountState,
@@ -9,7 +10,8 @@ import type {
   Note,
   Task,
   ThemeInfo,
-  ThemePreference
+  ThemePreference,
+  WindowPage
 } from '@shared/types'
 import { sortActiveNotes, sortActiveTasks, sortArchivedNotes, sortArchivedTasks } from '@shared/sort'
 import { TopBar } from './components/TopBar'
@@ -307,11 +309,13 @@ export default function App() {
   const focusedMode = Boolean(focusedTask)
   const platform = appMeta?.platform
   const compactFocus = platform === 'darwin' && focusedMode
-  const manualSize = platform === 'darwin' && Boolean(settings.windowSize)
+  const windowPage: WindowPage = compactFocus ? 'focus' : view === 'settings' ? 'settings' : mainTab
+  const manualSize = platform === 'darwin' &&
+    (windowPage === 'settings' || Boolean(settings.windowSizes?.[mainTab]))
 
   useLayoutEffect(() => {
-    if (platform === 'darwin') window.fujian.setCompactFocus(compactFocus)
-  }, [compactFocus, platform])
+    if (platform === 'darwin') window.fujian.setWindowPage(windowPage)
+  }, [platform, windowPage])
 
   useEffect(() => {
     if (compactFocus || manualSize) return
@@ -326,10 +330,19 @@ export default function App() {
       const verticalPadding =
         (Number.parseFloat(bodyStyle.paddingTop) || 0) +
         (Number.parseFloat(bodyStyle.paddingBottom) || 0)
+      const previousWidth = target.style.width
+      const measureAtDefaultWidth = platform === 'darwin' && window.innerWidth !== DEFAULT_WINDOW_WIDTH
+      if (measureAtDefaultWidth) {
+        const horizontalPadding =
+          (Number.parseFloat(bodyStyle.paddingLeft) || 0) +
+          (Number.parseFloat(bodyStyle.paddingRight) || 0)
+        target.style.width = `${DEFAULT_WINDOW_WIDTH - horizontalPadding}px`
+      }
       const height = Math.ceil(target.getBoundingClientRect().height + verticalPadding)
+      if (measureAtDefaultWidth) target.style.width = previousWidth
       if (height > 0 && Math.abs(height - lastHeight) > 0.5) {
         lastHeight = height
-        window.fujian.resizeWindow(height)
+        window.fujian.resizeWindow(height, windowPage)
       }
     }
 
@@ -350,7 +363,7 @@ export default function App() {
       window.removeEventListener('resize', schedule)
       if (frame) window.cancelAnimationFrame(frame)
     }
-  }, [compactFocus, loading, manualSize])
+  }, [compactFocus, loading, manualSize, platform, windowPage])
 
   useEffect(() => {
     if (!highlightedId) return
@@ -1323,8 +1336,8 @@ export default function App() {
           <WindowResizeHandle
             label={t('调整窗口大小')}
             resetHint={t('双击恢复默认大小')}
-            onResize={(size, remember) => window.fujian.resizeWindowManually('normal', size, remember)}
-            onReset={() => window.fujian.resizeWindowManually('normal', null, true)}
+            onResize={(size, remember) => window.fujian.resizeWindowManually(windowPage, size, remember)}
+            onReset={() => window.fujian.resizeWindowManually(windowPage, null, true)}
           />
         )}
         {toast && <Toast toast={toast} onDismiss={() => dismissToast(toast.id)} />}

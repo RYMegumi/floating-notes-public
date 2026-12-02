@@ -39,7 +39,9 @@ export interface WindowSize {
   height: number
 }
 
-export type WindowResizeMode = 'normal' | 'focus'
+export const DEFAULT_WINDOW_WIDTH = 408
+export type WindowTab = 'tasks' | 'notes'
+export type WindowPage = WindowTab | 'settings' | 'focus'
 
 export interface AppSettings {
   theme: ThemePreference
@@ -47,7 +49,8 @@ export interface AppSettings {
   alwaysOnTop: boolean
   launchAtLogin: boolean
   windowPosition: WindowPosition | null
-  windowSize?: WindowSize
+  windowSizes?: Partial<Record<WindowTab, WindowSize>>
+  notesAutoHeight?: number
   focusWindowSize?: WindowSize
 }
 
@@ -135,9 +138,9 @@ export interface FujianApi {
   saveTasks: (tasks: Task[]) => Promise<SaveTasksResult>
   saveNotes: (notes: Note[]) => Promise<SaveNotesResult>
   updateSettings: (patch: Partial<AppSettings>) => Promise<SettingsResult>
-  resizeWindow: (height: number) => void
-  setCompactFocus: (enabled: boolean) => void
-  resizeWindowManually: (mode: WindowResizeMode, size: WindowSize | null, remember: boolean) => void
+  resizeWindow: (height: number, page: WindowPage) => void
+  setWindowPage: (page: WindowPage) => void
+  resizeWindowManually: (page: WindowPage, size: WindowSize | null, remember: boolean) => void
   openDataFolder: () => Promise<void>
   quit: () => void
   getAccountState: () => Promise<AccountState>

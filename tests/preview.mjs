@@ -233,6 +233,8 @@ function mockInitialization(payload) {
       return result
     },
     resizeWindow: () => undefined,
+    setWindowPage: () => undefined,
+    resizeWindowManually: () => undefined,
     openDataFolder: async () => undefined,
     quit: () => undefined,
     getAccountState: async () => ({

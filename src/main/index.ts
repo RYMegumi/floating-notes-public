@@ -36,6 +36,7 @@ import {
 } from './platform'
 import { cleanWindowSize, LocalStore, sanitizeSettings } from './store'
 import { currentTheme } from './theme'
+import { DEFAULT_WINDOW_WIDTH } from '../shared/types'
 import type {
   AccountActionResult,
   AppSettings,
@@ -49,10 +50,12 @@ import type {
   SettingsResult,
   Task,
   ThemeInfo,
-  WindowSize
+  WindowPage,
+  WindowSize,
+  WindowTab
 } from '../shared/types'
 
-const WIDGET_WIDTH = 408
+const WIDGET_WIDTH = DEFAULT_WINDOW_WIDTH
 // Keep this below the height of a single-task layout, otherwise the leftover
 // window area shows through as an unpainted strip below the app surface.
 const WIDGET_MIN_HEIGHT = 80
@@ -60,6 +63,7 @@ const WIDGET_MAX_HEIGHT = 860
 const SCREEN_MARGIN = 14
 const DEFAULT_EDGE_MARGIN = 30
 const MIN_NORMAL_SIZE = { width: 320, height: 160 }
+const DEFAULT_NOTES_HEIGHT = 360
 const DEFAULT_FOCUS_SIZE = { width: 272, height: 180 }
 const MIN_FOCUS_SIZE = { width: 216, height: 124 }
 
@@ -81,8 +85,10 @@ let material: WindowMaterial = preferredWindowMaterial()
 let materialSupported = material !== 'solid'
 let positionSaveTimer: NodeJS.Timeout | null = null
 let lastAppliedHeight = 0
-let compactFocusActive = false
-let normalWindowSize: WindowSize | undefined
+let windowPage: WindowPage = 'tasks'
+let normalWindowSizes: Partial<Record<WindowTab, WindowSize>> = {}
+let lastNotesHeight: number | undefined
+let animateNextAutoResize = false
 let lastThemeKey = ''
 const hiddenTestMode = process.env.FUJIAN_TEST_HIDDEN === '1'
 const forcedLanguage = process.env.FUJIAN_LANGUAGE?.trim()
@@ -142,7 +148,8 @@ async function startApp(): Promise<void> {
   tasks = loaded.tasks
   notes = loaded.notes
   settings = loaded.settings
-  normalWindowSize = process.platform === 'darwin' ? settings.windowSize : undefined
+  normalWindowSizes = process.platform === 'darwin' ? { ...settings.windowSizes } : {}
+  lastNotesHeight = settings.notesAutoHeight
   language = isLanguage(forcedLanguage)
     ? forcedLanguage
     : resolveLanguage(settings.language, systemLocale())
@@ -356,7 +363,7 @@ function createMainWindow(): void {
   if (settings.alwaysOnTop) {
     window.setAlwaysOnTop(true, 'floating')
   }
-  if (normalWindowSize) resizeWindowManually(normalWindowSize, false)
+  if (normalWindowSizes.tasks) resizePageWindow(normalWindowSizes.tasks, false)
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => {
@@ -384,7 +391,7 @@ function createMainWindow(): void {
   })
   window.on('closed', () => {
     mainWindow = null
-    compactFocusActive = false
+    windowPage = 'tasks'
   })
 
   window.on('show', () => {
@@ -753,37 +760,47 @@ function registerIpc(): void {
     quitApp()
   })
 
-  ipcMain.on('window:resize', (event, height: unknown) => {
+  ipcMain.on('window:resize', (event, height: unknown, page: unknown) => {
     if (!isTrustedSender(event.sender.id)) return
     if (typeof height !== 'number' || !Number.isFinite(height)) return
+    if (process.platform === 'darwin' && page !== windowPage) return
     resizeWindowToContent(height)
   })
 
-  ipcMain.on('window:compact-focus', (event, enabled: unknown) => {
+  ipcMain.on('window:page', (event, page: unknown) => {
     if (process.platform !== 'darwin' || !isTrustedSender(event.sender.id)) return
-    if (typeof enabled !== 'boolean' || enabled === compactFocusActive) return
-    compactFocusActive = enabled
-    updateSettings({ alwaysOnTop: enabled }, 'main')
-    if (enabled) {
-      resizeWindowManually(settings.focusWindowSize ?? DEFAULT_FOCUS_SIZE, false)
-    } else {
-      restoreNormalWindowSize()
+    if (page !== 'tasks' && page !== 'notes' && page !== 'settings' && page !== 'focus') return
+    if (page === windowPage) return
+    const previous = windowPage
+    windowPage = page
+    if (page === 'focus' || previous === 'focus') {
+      updateSettings({ alwaysOnTop: page === 'focus' }, 'main')
     }
+    restorePageWindowSize(page !== 'focus' && previous !== 'focus')
   })
 
-  ipcMain.on('window:manual-resize', (event, mode: unknown, size: unknown, remember: unknown) => {
+  ipcMain.on('window:manual-resize', (event, page: unknown, size: unknown, remember: unknown) => {
     if (process.platform !== 'darwin' || !isTrustedSender(event.sender.id)) return
-    if (mode !== (compactFocusActive ? 'focus' : 'normal')) return
-    if (size === null && mode === 'normal') {
-      if (!normalWindowSize) return
-      normalWindowSize = undefined
-      rememberWindowSize('windowSize', undefined)
-      restoreNormalWindowSize()
+    if (page !== windowPage) return
+    const profile = windowPage === 'settings' ? 'notes' : windowPage
+    if (size === null && profile !== 'focus') {
+      if (!normalWindowSizes[profile]) return
+      delete normalWindowSizes[profile]
+      rememberWindowSize(profile, undefined)
+      restorePageWindowSize(false)
       broadcastSettings('main')
       return
     }
     const dimensions = cleanWindowSize(size)
-    if (dimensions) resizeWindowManually(dimensions, remember === true)
+    if (!dimensions) return
+    const appliedSize = resizePageWindow(dimensions, false)
+    if (!appliedSize) return
+    if (profile !== 'focus') {
+      const wasAutomatic = !normalWindowSizes[profile]
+      normalWindowSizes[profile] = appliedSize
+      if (wasAutomatic) broadcastSettings('main')
+    }
+    if (remember === true) rememberWindowSize(profile, appliedSize)
   })
 }
 
@@ -892,7 +909,7 @@ function updateSettings(patch: Record<string, unknown>, source: SettingsChangedP
   const pin = patch.alwaysOnTop
   if (typeof pin === 'boolean') {
     // Persist the full window's pin preference separately from the focus window state.
-    next.alwaysOnTop = !compactFocusActive && pin
+    next.alwaysOnTop = windowPage !== 'focus' && pin
   }
 
   let error: string | undefined
@@ -973,8 +990,8 @@ function sendTheme(theme: ThemeInfo): void {
 }
 
 function effectiveSettings(): AppSettings {
-  const current = normalWindowSize ? { ...settings, windowSize: normalWindowSize } : settings
-  if (!compactFocusActive || !mainWindow || mainWindow.isDestroyed()) return current
+  const current = process.platform === 'darwin' ? { ...settings, windowSizes: normalWindowSizes } : settings
+  if (windowPage !== 'focus' || !mainWindow || mainWindow.isDestroyed()) return current
   return { ...current, alwaysOnTop: mainWindow.isAlwaysOnTop() }
 }
 
@@ -991,7 +1008,8 @@ function broadcastSettings(source: SettingsChangedPayload['source']): void {
 }
 
 function resizeWindowToContent(requestedHeight: number): void {
-  if (compactFocusActive || normalWindowSize || !mainWindow || mainWindow.isDestroyed()) return
+  if (windowPage === 'focus' || windowPage === 'settings' || normalWindowSizes[windowPage]) return
+  if (!mainWindow || mainWindow.isDestroyed()) return
   const height = Math.round(requestedHeight)
   if (height < 80) return
 
@@ -1007,49 +1025,53 @@ function resizeWindowToContent(requestedHeight: number): void {
   }
 
   lastAppliedHeight = targetHeight
-  applyContentSize(mainWindow, WIDGET_WIDTH, targetHeight)
-  fitWindowToDisplay(mainWindow)
+  if (windowPage === 'notes') lastNotesHeight = targetHeight
+  applyWindowSize(mainWindow, { width: WIDGET_WIDTH, height: targetHeight }, animateNextAutoResize)
+  animateNextAutoResize = false
   maybeShowWindow()
   schedulePositionSave()
 }
 
-function restoreNormalWindowSize(): void {
-  if (normalWindowSize) {
-    resizeWindowManually(normalWindowSize, false)
-  } else {
-    const height = lastAppliedHeight || WIDGET_MIN_HEIGHT
-    lastAppliedHeight = 0
-    resizeWindowToContent(height)
+function restorePageWindowSize(animate: boolean): void {
+  lastAppliedHeight = 0
+  animateNextAutoResize = false
+  if (windowPage === 'focus') {
+    resizePageWindow(settings.focusWindowSize ?? DEFAULT_FOCUS_SIZE, false)
+    return
   }
+  if (windowPage === 'settings' && !normalWindowSizes.notes) {
+    resizePageWindow({ width: WIDGET_WIDTH, height: lastNotesHeight ?? DEFAULT_NOTES_HEIGHT }, animate, WIDGET_MIN_HEIGHT)
+    return
+  }
+  const size = normalWindowSizes[windowPage === 'settings' ? 'notes' : windowPage]
+  if (size) resizePageWindow(size, animate)
+  else animateNextAutoResize = animate
 }
 
-function resizeWindowManually(size: WindowSize, remember: boolean): void {
+function resizePageWindow(size: WindowSize, animate: boolean, minimumHeight?: number): WindowSize | undefined {
   if (!mainWindow || mainWindow.isDestroyed()) return
   const { workArea } = screen.getDisplayMatching(mainWindow.getBounds())
-  const minimum = compactFocusActive ? MIN_FOCUS_SIZE : MIN_NORMAL_SIZE
+  const minimum = windowPage === 'focus' ? MIN_FOCUS_SIZE : MIN_NORMAL_SIZE
   const width = Math.min(Math.max(minimum.width, size.width), workArea.width - SCREEN_MARGIN * 2)
-  const height = Math.min(Math.max(minimum.height, size.height), workArea.height - SCREEN_MARGIN * 2)
-  const [currentWidth, currentHeight] = mainWindow.getContentSize()
-  if (width !== currentWidth || height !== currentHeight) {
-    applyContentSize(mainWindow, width, height)
-    fitWindowToDisplay(mainWindow)
-  }
-
+  const height = Math.min(Math.max(minimumHeight ?? minimum.height, size.height), workArea.height - SCREEN_MARGIN * 2)
   const appliedSize = { width, height }
-  if (!compactFocusActive) {
-    const wasAutomatic = !normalWindowSize
-    normalWindowSize = appliedSize
-    if (wasAutomatic) broadcastSettings('main')
-  }
-  if (remember) rememberWindowSize(compactFocusActive ? 'focusWindowSize' : 'windowSize', appliedSize)
+  applyWindowSize(mainWindow, appliedSize, animate)
+  return appliedSize
 }
 
-function rememberWindowSize(key: 'windowSize' | 'focusWindowSize', size: WindowSize | undefined): void {
-  const previous = settings[key]
+function rememberWindowSize(profile: WindowTab | 'focus', size: WindowSize | undefined): void {
+  const previous = profile === 'focus' ? settings.focusWindowSize : settings.windowSizes?.[profile]
   if (previous?.width === size?.width && previous?.height === size?.height) return
   const next = { ...settings }
-  if (size) next[key] = size
-  else delete next[key]
+  if (profile === 'focus') {
+    if (size) next.focusWindowSize = size
+    else delete next.focusWindowSize
+  } else {
+    const sizes = { ...settings.windowSizes }
+    if (size) sizes[profile] = size
+    else delete sizes[profile]
+    next.windowSizes = sizes
+  }
   settings = next
   try {
     store.saveSettings(settings)
@@ -1058,23 +1080,38 @@ function rememberWindowSize(key: 'windowSize' | 'focusWindowSize', size: WindowS
   }
 }
 
-function fitWindowToDisplay(window: BrowserWindow): void {
+function applyWindowSize(window: BrowserWindow, size: WindowSize, animate: boolean): void {
+  const content = window.getContentBounds()
+  if (content.width === size.width && content.height === size.height) return
+
+  if (animate && window.isVisible() && !systemPreferences.getAnimationSettings().prefersReducedMotion) {
+    const current = window.getBounds()
+    const frame = {
+      ...current,
+      width: size.width + current.width - content.width,
+      height: size.height + current.height - content.height
+    }
+    const position = windowPositionInDisplay(frame, screen.getDisplayMatching(current).workArea)
+    window.setContentBounds({
+      x: content.x + position.x - current.x,
+      y: content.y + position.y - current.y,
+      ...size
+    }, true)
+    return
+  }
+
+  applyContentSize(window, size.width, size.height)
   const updated = window.getBounds()
-  const area = screen.getDisplayMatching(updated).workArea
-  let x = updated.x
-  let y = updated.y
-
-  if (x + updated.width > area.x + area.width - SCREEN_MARGIN) {
-    x = area.x + area.width - updated.width - SCREEN_MARGIN
+  const position = windowPositionInDisplay(updated, screen.getDisplayMatching(updated).workArea)
+  if (position.x !== updated.x || position.y !== updated.y) {
+    window.setPosition(position.x, position.y)
   }
-  if (x < area.x + SCREEN_MARGIN) x = area.x + SCREEN_MARGIN
-  if (y + updated.height > area.y + area.height - SCREEN_MARGIN) {
-    y = area.y + area.height - updated.height - SCREEN_MARGIN
-  }
-  if (y < area.y + SCREEN_MARGIN) y = area.y + SCREEN_MARGIN
+}
 
-  if (x !== updated.x || y !== updated.y) {
-    window.setPosition(Math.round(x), Math.round(y))
+function windowPositionInDisplay(bounds: Electron.Rectangle, area: Electron.Rectangle): { x: number; y: number } {
+  return {
+    x: Math.max(area.x + SCREEN_MARGIN, Math.min(bounds.x, area.x + area.width - bounds.width - SCREEN_MARGIN)),
+    y: Math.max(area.y + SCREEN_MARGIN, Math.min(bounds.y, area.y + area.height - bounds.height - SCREEN_MARGIN))
   }
 }
 
@@ -1100,8 +1137,15 @@ function schedulePositionSave(): void {
 function persistWindowPosition(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
   const { x, y } = mainWindow.getBounds()
-  if (settings.windowPosition?.x === x && settings.windowPosition?.y === y) return
-  settings = { ...settings, windowPosition: { x, y } }
+  if (
+    settings.windowPosition?.x === x && settings.windowPosition?.y === y &&
+    settings.notesAutoHeight === lastNotesHeight
+  ) return
+  settings = {
+    ...settings,
+    windowPosition: { x, y },
+    ...(lastNotesHeight ? { notesAutoHeight: lastNotesHeight } : {})
+  }
   try {
     store.saveSettings(settings)
   } catch (error) {

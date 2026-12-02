@@ -132,8 +132,14 @@ export function cleanWindowSize(value: unknown): WindowSize | undefined {
 
 export function sanitizeSettings(value: unknown): AppSettings {
   const source = isRecord(value) ? value : {}
-  const windowSize = cleanWindowSize(source.windowSize)
+  // Older settings used a single size for both tabs.
+  const legacySize = cleanWindowSize(source.windowSize)
+  const tasksSize = isRecord(source.windowSizes) ? cleanWindowSize(source.windowSizes.tasks) : legacySize
+  const notesSize = isRecord(source.windowSizes) ? cleanWindowSize(source.windowSizes.notes) : legacySize
   const focusWindowSize = cleanWindowSize(source.focusWindowSize)
+  const notesAutoHeight = isFiniteNumber(source.notesAutoHeight) && source.notesAutoHeight > 0
+    ? Math.round(source.notesAutoHeight)
+    : undefined
   return {
     theme:
       typeof source.theme === 'string' && THEMES.includes(source.theme as ThemePreference)
@@ -151,7 +157,11 @@ export function sanitizeSettings(value: unknown): AppSettings {
         ? source.launchAtLogin
         : DEFAULT_SETTINGS.launchAtLogin,
     windowPosition: cleanWindowPosition(source.windowPosition),
-    ...(windowSize ? { windowSize } : {}),
+    windowSizes: {
+      ...(tasksSize ? { tasks: tasksSize } : {}),
+      ...(notesSize ? { notes: notesSize } : {})
+    },
+    ...(notesAutoHeight ? { notesAutoHeight } : {}),
     ...(focusWindowSize ? { focusWindowSize } : {})
   }
 }

@@ -14,7 +14,7 @@ import type {
   SettingsResult,
   Task,
   ThemeInfo,
-  WindowResizeMode,
+  WindowPage,
   WindowSize
 } from '../shared/types'
 
@@ -34,14 +34,14 @@ const api: FujianApi = {
     ipcRenderer.invoke('notes:save', notes) as Promise<SaveNotesResult>,
   updateSettings: (patch: Partial<AppSettings>) =>
     ipcRenderer.invoke('settings:update', patch) as Promise<SettingsResult>,
-  resizeWindow: (height: number) => {
-    ipcRenderer.send('window:resize', height)
+  resizeWindow: (height: number, page: WindowPage) => {
+    ipcRenderer.send('window:resize', height, page)
   },
-  setCompactFocus: (enabled: boolean) => {
-    ipcRenderer.send('window:compact-focus', enabled)
+  setWindowPage: (page: WindowPage) => {
+    ipcRenderer.send('window:page', page)
   },
-  resizeWindowManually: (mode: WindowResizeMode, size: WindowSize | null, remember: boolean) => {
-    ipcRenderer.send('window:manual-resize', mode, size, remember)
+  resizeWindowManually: (page: WindowPage, size: WindowSize | null, remember: boolean) => {
+    ipcRenderer.send('window:manual-resize', page, size, remember)
   },
   openDataFolder: () => ipcRenderer.invoke('app:open-data-folder') as Promise<void>,
   quit: () => {

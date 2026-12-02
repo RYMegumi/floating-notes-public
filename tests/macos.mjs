@@ -348,9 +348,10 @@ try {
   await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, manualSize)
   const savedSettings = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8'))
   check(
-    savedSettings.windowSize?.width === manualSize[0] && savedSettings.windowSize?.height === manualSize[1] &&
+    savedSettings.windowSizes?.tasks?.width === manualSize[0] &&
+      savedSettings.windowSizes?.tasks?.height === manualSize[1] &&
       savedSettings.focusWindowSize?.width === 242 && savedSettings.focusWindowSize?.height === 162,
-    '普通窗口可拖动缩放并独立保存尺寸'
+    '待办窗口可拖动缩放并独立保存尺寸'
   )
   check(
     await page.locator('.app--manual-size').evaluate((element) => element.getBoundingClientRect().height >= innerHeight),
@@ -358,6 +359,17 @@ try {
   )
 
   await page.getByRole('tab', { name: '随记' }).click()
+  await page.waitForFunction(() =>
+    innerWidth === 408 && Math.abs(innerHeight - document.querySelector('.app').getBoundingClientRect().height) <= 1
+  )
+  const notesAutoSize = await getSize()
+  await page.getByRole('button', { name: '设置与归档' }).click()
+  await page.locator('.settings-view').waitFor()
+  check((await getSize()).join('×') === notesAutoSize.join('×'), '设置页沿用随记最近的自动尺寸')
+  await page.getByRole('button', { name: '返回任务列表' }).click()
+  await normalGrip.press('ArrowRight')
+  await page.waitForFunction(() => innerWidth === 420)
+  const notesSize = await getSize()
   const gripAppearance = () => normalGrip.evaluate((element) => {
     const { color, backgroundColor } = getComputedStyle(element)
     const bounds = element.getBoundingClientRect()
@@ -382,19 +394,33 @@ try {
     '普通窗口的缩放手柄与右边和底边等距'
   )
   await page.getByRole('tab', { name: '待办' }).click()
+  await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, manualSize)
+  check(
+    JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).windowSizes?.notes?.width === notesSize[0],
+    '随记与待办各自保存尺寸，切回待办时恢复原尺寸'
+  )
 
   await page.getByRole('button', { name: '设置与归档' }).click()
   await page.locator('.settings-view').waitFor()
+  await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, notesSize)
+  await normalGrip.press('ArrowDown')
+  await page.waitForFunction((height) => innerHeight === height + 12, notesSize[1])
+  notesSize[1] += 12
   const gripBeforeScroll = await normalGrip.boundingBox()
-  await page.mouse.move(manualSize[0] / 2, manualSize[1] / 2)
+  await page.mouse.move(notesSize[0] / 2, notesSize[1] / 2)
   await page.mouse.wheel(0, 450)
   await page.waitForFunction(() => document.scrollingElement.scrollTop > 0)
   const gripAfterScroll = await normalGrip.boundingBox()
   check(
-    (await getSize()).join('×') === manualSize.join('×') && gripBeforeScroll.y === gripAfterScroll.y,
+    (await getSize()).join('×') === notesSize.join('×') && gripBeforeScroll.y === gripAfterScroll.y,
     '窗口较小时设置可滚动，右下角手柄保持可见'
   )
   await page.getByRole('button', { name: '返回任务列表' }).click()
+  await page.getByRole('tab', { name: '随记' }).click()
+  await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, notesSize)
+  check((await getSize()).join('×') === notesSize.join('×'), '设置页调整的尺寸会同步到随记')
+  await page.getByRole('tab', { name: '待办' }).click()
+  await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, manualSize)
   await enterFocus(page.locator('.task', { hasText: '另一条普通任务' }))
   await page.waitForFunction(() => innerWidth === 242 && innerHeight === 162)
   await page.keyboard.press('Escape')
@@ -403,9 +429,10 @@ try {
 
   await normalGrip.dblclick()
   await page.waitForFunction(() => innerWidth === 408 && !document.querySelector('.app--manual-size'))
+  const resetSettings = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8'))
   check(
-    !JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).windowSize,
-    '双击手柄可恢复默认宽度和自动高度'
+    !resetSettings.windowSizes?.tasks && resetSettings.windowSizes?.notes?.width === notesSize[0],
+    '双击手柄只重置当前页面的自定义尺寸'
   )
 
   check(pageErrors.length === 0, `渲染进程无错误${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`)
