@@ -503,9 +503,9 @@ function buildTrayMenu(): Menu {
       // A native checkbox item reserves a wide check column on Windows,
       // leaving a large blank gutter in the tray menu. Use a normal item
       // with a changing label instead.
-      label: settings.alwaysOnTop ? t('取消窗口置顶') : t('窗口置顶'),
+      label: effectiveSettings().alwaysOnTop ? t('取消窗口置顶') : t('窗口置顶'),
       click: () => {
-        updateSettings({ alwaysOnTop: !settings.alwaysOnTop }, 'tray')
+        updateSettings({ alwaysOnTop: !effectiveSettings().alwaysOnTop }, 'tray')
       }
     },
     {
@@ -582,7 +582,7 @@ function registerIpc(): void {
             : 'linux',
       tasks,
       notes,
-      settings,
+      settings: effectiveSettings(),
       theme: currentTheme(),
       version: app.getVersion(),
       language,
@@ -727,7 +727,7 @@ function registerIpc(): void {
     (event, patch: unknown): SettingsResult => {
       if (!isTrustedSender(event.sender.id)) {
         return {
-          settings,
+          settings: effectiveSettings(),
           theme: currentTheme(),
           language,
           autoStartEnabled: readAutoStart(),
@@ -759,6 +759,7 @@ function registerIpc(): void {
     if (process.platform !== 'darwin' || !isTrustedSender(event.sender.id)) return
     if (typeof enabled !== 'boolean' || enabled === compactFocusActive) return
     compactFocusActive = enabled
+    updateSettings({ alwaysOnTop: enabled }, 'main')
     if (enabled) {
       resizeCompactFocus(settings.focusWindowSize ?? DEFAULT_FOCUS_SIZE, false)
     } else {
@@ -877,8 +878,10 @@ function updateSettings(patch: Record<string, unknown>, source: SettingsChangedP
   if (isLanguagePreference(patch.language)) {
     next.language = patch.language
   }
-  if (typeof patch.alwaysOnTop === 'boolean') {
-    next.alwaysOnTop = patch.alwaysOnTop
+  const pin = patch.alwaysOnTop
+  if (typeof pin === 'boolean') {
+    // Persist the full window's pin preference separately from the focus window state.
+    next.alwaysOnTop = !compactFocusActive && pin
   }
 
   let error: string | undefined
@@ -911,9 +914,12 @@ function updateSettings(patch: Record<string, unknown>, source: SettingsChangedP
     nativeTheme.themeSource = settings.theme
   }
 
-  if (mainWindow && !mainWindow.isDestroyed() && previous.alwaysOnTop !== settings.alwaysOnTop) {
-    mainWindow.setAlwaysOnTop(settings.alwaysOnTop, 'floating')
-    if (settings.alwaysOnTop && mainWindow.isVisible()) mainWindow.moveTop()
+  if (
+    typeof pin === 'boolean' && mainWindow && !mainWindow.isDestroyed() &&
+    mainWindow.isAlwaysOnTop() !== pin
+  ) {
+    mainWindow.setAlwaysOnTop(pin, 'floating')
+    if (pin && mainWindow.isVisible()) mainWindow.moveTop()
   }
 
   try {
@@ -927,7 +933,9 @@ function updateSettings(patch: Record<string, unknown>, source: SettingsChangedP
 
   const theme = currentTheme()
   const autoStartEnabled = autoStartSupported() ? readAutoStart() : false
-  const result: SettingsResult = { settings, theme, language, autoStartEnabled, ...(error ? { error } : {}) }
+  const result: SettingsResult = {
+    settings: effectiveSettings(), theme, language, autoStartEnabled, ...(error ? { error } : {})
+  }
 
   if (previous.language !== settings.language) {
     installApplicationMenu(menuActions(), language)
@@ -953,11 +961,16 @@ function sendTheme(theme: ThemeInfo): void {
   mainWindow.webContents.send('theme:changed', theme)
 }
 
+function effectiveSettings(): AppSettings {
+  if (!compactFocusActive || !mainWindow || mainWindow.isDestroyed()) return settings
+  return { ...settings, alwaysOnTop: mainWindow.isAlwaysOnTop() }
+}
+
 function broadcastSettings(source: SettingsChangedPayload['source']): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
   const payload: SettingsChangedPayload = {
     source,
-    settings,
+    settings: effectiveSettings(),
     theme: currentTheme(),
     language,
     autoStartEnabled: autoStartSupported() ? readAutoStart() : false

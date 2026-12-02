@@ -203,6 +203,11 @@ try {
   const getSize = () => app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].getContentSize()
   )
+  const isPinned = () => app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].isAlwaysOnTop()
+  )
+  const pin = page.getByRole('button', { name: '窗口置顶', exact: true })
+  const unpin = page.getByRole('button', { name: '取消窗口置顶', exact: true })
   const enterFocus = async () => {
     await task.click({ button: 'right', timeout: 5000 })
     await page.getByRole('menuitem', { name: '进入专注模式' }).click()
@@ -223,10 +228,17 @@ try {
       await page.locator('.topbar, .main-switch, .task__meta').count() === 0,
     '极简专注只显示当前任务并隐藏完整界面的入口和元数据'
   )
-  await page.getByRole('button', { name: '窗口置顶' }).click()
-  await page.getByRole('button', { name: '取消窗口置顶' }).waitFor()
+  await unpin.waitFor()
+  check(await isPinned(), '进入专注时自动开启窗口置顶')
+  const pinPreference = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).alwaysOnTop
+  check(pinPreference === false, '自动置顶只在当前专注期间生效')
+  await unpin.click()
+  await pin.waitFor()
+  check(!(await isPinned()), '专注期间可手动取消置顶')
+  await pin.click()
+  await unpin.waitFor()
   check(
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isAlwaysOnTop()),
+    await isPinned(),
     '极简专注中的置顶按钮更新了原生窗口状态'
   )
 
@@ -271,6 +283,10 @@ try {
   await page.getByRole('button', { name: '退出专注模式' }).click()
   await page.waitForFunction(() => innerWidth === 408)
   check(await page.locator('.topbar').isVisible(), '退出专注恢复完整界面和窗口宽度')
+  await pin.waitFor()
+  check(!(await isPinned()), '退出专注时自动关闭窗口置顶')
+  await pin.click()
+  await unpin.waitFor()
   await enterFocus()
   await page.waitForFunction(() => innerWidth === 242 && innerHeight === 162)
   const savedSize = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).focusWindowSize
@@ -295,6 +311,14 @@ try {
   )
   await page.keyboard.press('Escape')
   await compact.waitFor({ state: 'hidden', timeout: 5000 })
+  await pin.waitFor()
+  check(!(await isPinned()), '之前手动置顶的窗口也会在结束专注时取消置顶')
+  await enterFocus()
+  await unpin.waitFor()
+  await compact.getByRole('button', { name: '归档', exact: true }).click()
+  await compact.waitFor({ state: 'hidden', timeout: 5000 })
+  await pin.waitFor()
+  check(!(await isPinned()), '归档结束专注时自动关闭窗口置顶')
 
   check(pageErrors.length === 0, `渲染进程无错误${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`)
 
