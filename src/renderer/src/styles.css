@@ -2258,8 +2258,8 @@ textarea:focus-visible {
   --divider: rgba(15, 24, 38, 0.075);
   --switch-off: rgba(15, 24, 38, 0.14);
   --menu-bg: rgba(246, 249, 253, 0.84);
-  --toast-bg: rgba(20, 25, 33, 0.9);
-  --toast-text: #f4f7fb;
+  --toast-bg: rgba(246, 249, 253, 0.94);
+  --toast-text: var(--text);
   --fallback-top: #f2f5fa;
   --fallback-bottom: #e5eaf2;
   --focus-ring: color-mix(in srgb, var(--accent) 58%, transparent);
@@ -2546,6 +2546,24 @@ textarea:focus-visible {
   box-shadow:
     0 14px 34px -12px rgba(0, 0, 0, 0.5),
     0 0 0 0.5px rgba(255, 255, 255, 0.12);
+}
+
+:root[data-platform="darwin"][data-theme="light"] .toast__action {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+:root[data-platform="darwin"][data-theme="light"] .toast__action:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+:root[data-platform="darwin"][data-theme="light"] .toast__close {
+  color: var(--text-2);
+}
+
+:root[data-platform="darwin"][data-theme="light"] .toast__close:hover {
+  color: var(--text);
+  background: var(--surface-hover);
 }
 
 :root[data-platform="darwin"] .confirm-dialog {

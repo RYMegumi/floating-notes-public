@@ -153,6 +153,32 @@ try {
     '渲染层使用玻璃/半透明材质'
   )
 
+  const task = page.locator('.task', { hasText: 'macOS 原生行为检查' })
+  const toast = page.locator('.toast').filter({
+    has: page.getByRole('button', { name: '撤销', exact: true })
+  })
+  const themes = [
+    { label: '深色', background: 'rgba(36, 43, 54, 0.9)', foreground: 'rgb(244, 247, 251)' },
+    { label: '浅色', background: 'rgba(246, 249, 253, 0.94)', foreground: 'rgb(23, 27, 35)' }
+  ]
+  for (const { label, background, foreground } of themes) {
+    await page.getByRole('button', { name: label, exact: true }).click()
+    await page.getByRole('button', { name: '返回任务列表' }).click()
+    await task.click({ button: 'right', timeout: 5000 })
+    await page.getByRole('menuitem', { name: /归档/ }).click()
+    const colors = await toast.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return { background: style.backgroundColor, foreground: style.color }
+    })
+    check(
+      colors.background === background && colors.foreground === foreground,
+      `归档提醒使用${label}主题背景和文字颜色（${colors.background} / ${colors.foreground}）`
+    )
+    await toast.getByRole('button', { name: '撤销', exact: true }).click()
+    await task.waitFor({ state: 'visible', timeout: 5000 })
+    await page.getByRole('button', { name: '设置与归档' }).click()
+  }
+
   check(pageErrors.length === 0, `渲染进程无错误${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`)
 
   console.log(`\nRESULT passed=${passed} failed=${failed}`)
