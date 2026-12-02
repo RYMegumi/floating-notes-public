@@ -132,6 +132,7 @@ export function cleanWindowSize(value: unknown): WindowSize | undefined {
 
 export function sanitizeSettings(value: unknown): AppSettings {
   const source = isRecord(value) ? value : {}
+  const windowSize = cleanWindowSize(source.windowSize)
   const focusWindowSize = cleanWindowSize(source.focusWindowSize)
   return {
     theme:
@@ -150,6 +151,7 @@ export function sanitizeSettings(value: unknown): AppSettings {
         ? source.launchAtLogin
         : DEFAULT_SETTINGS.launchAtLogin,
     windowPosition: cleanWindowPosition(source.windowPosition),
+    ...(windowSize ? { windowSize } : {}),
     ...(focusWindowSize ? { focusWindowSize } : {})
   }
 }

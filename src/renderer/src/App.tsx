@@ -21,6 +21,7 @@ import { NoteItem } from './components/NoteItem'
 import { EmptyState } from './components/EmptyState'
 import { FocusBanner } from './components/FocusBanner'
 import { CompactFocusView } from './components/CompactFocusView'
+import { WindowResizeHandle } from './components/WindowResizeHandle'
 import { TaskContextMenu } from './components/TaskContextMenu'
 import { NoteContextMenu } from './components/NoteContextMenu'
 import { SettingsView } from './components/SettingsView'
@@ -306,13 +307,14 @@ export default function App() {
   const focusedMode = Boolean(focusedTask)
   const platform = appMeta?.platform
   const compactFocus = platform === 'darwin' && focusedMode
+  const manualSize = platform === 'darwin' && Boolean(settings.windowSize)
 
   useLayoutEffect(() => {
     if (platform === 'darwin') window.fujian.setCompactFocus(compactFocus)
   }, [compactFocus, platform])
 
   useEffect(() => {
-    if (compactFocus) return
+    if (compactFocus || manualSize) return
     let frame = 0
     let lastHeight = 0
 
@@ -348,7 +350,7 @@ export default function App() {
       window.removeEventListener('resize', schedule)
       if (frame) window.cancelAnimationFrame(frame)
     }
-  }, [compactFocus, loading])
+  }, [compactFocus, loading, manualSize])
 
   useEffect(() => {
     if (!highlightedId) return
@@ -1102,9 +1104,16 @@ export default function App() {
     )
   }
 
+  const windowClasses = [
+    `app app--${material}`,
+    focusedMode && 'app--focus-mode',
+    platform === 'darwin' && 'app--resizable',
+    manualSize && 'app--manual-size'
+  ].filter(Boolean).join(' ')
+
   return (
     <I18nProvider language={language}>
-      <div className={`app app--${material}${focusedMode ? ' app--focus-mode' : ''}`}>
+      <div className={windowClasses}>
       <span className="window-drag-edge window-drag-edge--top" aria-hidden="true" />
       <span className="window-drag-edge window-drag-edge--left" aria-hidden="true" />
       <span className="window-drag-edge window-drag-edge--right" aria-hidden="true" />
@@ -1310,6 +1319,14 @@ export default function App() {
         />
       )}
 
+        {platform === 'darwin' && (
+          <WindowResizeHandle
+            label={t('调整窗口大小')}
+            resetHint={t('双击恢复默认大小')}
+            onResize={(size, remember) => window.fujian.resizeWindowManually('normal', size, remember)}
+            onReset={() => window.fujian.resizeWindowManually('normal', null, true)}
+          />
+        )}
         {toast && <Toast toast={toast} onDismiss={() => dismissToast(toast.id)} />}
       </div>
     </I18nProvider>

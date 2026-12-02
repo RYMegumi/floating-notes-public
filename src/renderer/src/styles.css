@@ -223,6 +223,78 @@ textarea:focus-visible {
   width: 16px;
 }
 
+.window-resize-handle {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text-3);
+  background: transparent;
+  cursor: nwse-resize;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+
+.window-resize-handle::before,
+.window-resize-handle::after {
+  position: absolute;
+  top: 10px;
+  left: 6px;
+  width: 11px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  content: "";
+  transform: rotate(-45deg);
+}
+
+.window-resize-handle::after {
+  top: 14px;
+  left: 10px;
+  width: 7px;
+}
+
+.window-resize-handle:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.window-resize-handle:focus-visible {
+  outline-offset: -2px;
+}
+
+.app--resizable {
+  padding-bottom: 34px;
+}
+
+.app--resizable > .window-resize-handle {
+  position: fixed;
+  right: 16px;
+  bottom: 8px;
+  z-index: 5;
+}
+
+.app--manual-size {
+  min-height: 100dvh;
+}
+
+.app--manual-size .task-list {
+  max-height: none;
+  overflow: visible;
+}
+
+:root[data-material="solid"] .app--manual-size {
+  min-height: calc(100dvh - 16px);
+}
+
+:root[data-material="solid"] .app--resizable > .window-resize-handle {
+  right: 24px;
+  bottom: 16px;
+}
+
 :root[data-material="solid"] body {
   padding: 8px;
 }

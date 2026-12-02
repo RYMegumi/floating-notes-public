@@ -215,8 +215,8 @@ try {
   )
   const pin = page.getByRole('button', { name: '窗口置顶', exact: true })
   const unpin = page.getByRole('button', { name: '取消窗口置顶', exact: true })
-  const enterFocus = async () => {
-    await task.click({ button: 'right', timeout: 5000 })
+  const enterFocus = async (target = task) => {
+    await target.click({ button: 'right', timeout: 5000 })
     await page.getByRole('menuitem', { name: '进入专注模式' }).click()
     await compact.waitFor({ state: 'visible', timeout: 5000 })
   }
@@ -299,7 +299,7 @@ try {
   await page.waitForFunction(() => innerWidth === 242 && innerHeight === 162)
   const savedSize = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).focusWindowSize
   check(savedSize?.width === 242 && savedSize?.height === 162, '重新进入专注时使用上次保存的尺寸')
-  await page.evaluate(() => window.fujian.resizeCompactFocus({ width: 1, height: 1 }, false))
+  await page.evaluate(() => window.fujian.resizeWindowManually('focus', { width: 1, height: 1 }, false))
   await page.waitForFunction(() => innerWidth === 216 && innerHeight === 124)
   const [smallGrip, smallArchive, smallDetails, smallFooter] = await Promise.all([
     grip.boundingBox(),
@@ -327,6 +327,60 @@ try {
   await compact.waitFor({ state: 'hidden', timeout: 5000 })
   await pin.waitFor()
   check(!(await isPinned()), '归档结束专注时自动关闭窗口置顶')
+
+  const normalGrip = page.getByRole('button', { name: '调整窗口大小', exact: true })
+  await page.waitForFunction(() =>
+    innerWidth === 408 && Math.abs(innerHeight - document.querySelector('.app').getBoundingClientRect().height) <= 1
+  )
+  await app.evaluate(({ BrowserWindow, screen }) => {
+    const { x, y } = screen.getPrimaryDisplay().workArea
+    BrowserWindow.getAllWindows()[0].setPosition(x + 50, y + 40)
+  })
+  const [normalWidth, normalHeight] = await getSize()
+  const manualSize = [normalWidth + 48, normalHeight + 72]
+  const normalBounds = await normalGrip.boundingBox()
+  const normalX = normalBounds.x + normalBounds.width / 2
+  const normalY = normalBounds.y + normalBounds.height / 2
+  await page.mouse.move(normalX, normalY)
+  await page.mouse.down()
+  await page.mouse.move(normalX + 48, normalY + 72, { steps: 6 })
+  await page.mouse.up()
+  await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, manualSize)
+  const savedSettings = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8'))
+  check(
+    savedSettings.windowSize?.width === manualSize[0] && savedSettings.windowSize?.height === manualSize[1] &&
+      savedSettings.focusWindowSize?.width === 242 && savedSettings.focusWindowSize?.height === 162,
+    '普通窗口可拖动缩放并独立保存尺寸'
+  )
+  check(
+    await page.locator('.app--manual-size').evaluate((element) => element.getBoundingClientRect().height >= innerHeight),
+    '放大后窗口底色铺满可用区域'
+  )
+
+  await page.getByRole('button', { name: '设置与归档' }).click()
+  await page.locator('.settings-view').waitFor()
+  const gripBeforeScroll = await normalGrip.boundingBox()
+  await page.mouse.move(manualSize[0] / 2, manualSize[1] / 2)
+  await page.mouse.wheel(0, 450)
+  await page.waitForFunction(() => document.scrollingElement.scrollTop > 0)
+  const gripAfterScroll = await normalGrip.boundingBox()
+  check(
+    (await getSize()).join('×') === manualSize.join('×') && gripBeforeScroll.y === gripAfterScroll.y,
+    '窗口较小时设置可滚动，右下角手柄保持可见'
+  )
+  await page.getByRole('button', { name: '返回任务列表' }).click()
+  await enterFocus(page.locator('.task', { hasText: '另一条普通任务' }))
+  await page.waitForFunction(() => innerWidth === 242 && innerHeight === 162)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, manualSize)
+  check(await normalGrip.isVisible(), '从专注返回时恢复普通窗口的自定义尺寸')
+
+  await normalGrip.dblclick()
+  await page.waitForFunction(() => innerWidth === 408 && !document.querySelector('.app--manual-size'))
+  check(
+    !JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).windowSize,
+    '双击手柄可恢复默认宽度和自动高度'
+  )
 
   check(pageErrors.length === 0, `渲染进程无错误${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`)
 

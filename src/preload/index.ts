@@ -14,6 +14,7 @@ import type {
   SettingsResult,
   Task,
   ThemeInfo,
+  WindowResizeMode,
   WindowSize
 } from '../shared/types'
 
@@ -39,8 +40,8 @@ const api: FujianApi = {
   setCompactFocus: (enabled: boolean) => {
     ipcRenderer.send('window:compact-focus', enabled)
   },
-  resizeCompactFocus: (size: WindowSize, remember: boolean) => {
-    ipcRenderer.send('window:compact-focus-resize', size, remember)
+  resizeWindowManually: (mode: WindowResizeMode, size: WindowSize | null, remember: boolean) => {
+    ipcRenderer.send('window:manual-resize', mode, size, remember)
   },
   openDataFolder: () => ipcRenderer.invoke('app:open-data-folder') as Promise<void>,
   quit: () => {

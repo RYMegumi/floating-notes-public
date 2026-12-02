@@ -39,12 +39,15 @@ export interface WindowSize {
   height: number
 }
 
+export type WindowResizeMode = 'normal' | 'focus'
+
 export interface AppSettings {
   theme: ThemePreference
   language: LanguagePreference
   alwaysOnTop: boolean
   launchAtLogin: boolean
   windowPosition: WindowPosition | null
+  windowSize?: WindowSize
   focusWindowSize?: WindowSize
 }
 
@@ -134,7 +137,7 @@ export interface FujianApi {
   updateSettings: (patch: Partial<AppSettings>) => Promise<SettingsResult>
   resizeWindow: (height: number) => void
   setCompactFocus: (enabled: boolean) => void
-  resizeCompactFocus: (size: WindowSize, remember: boolean) => void
+  resizeWindowManually: (mode: WindowResizeMode, size: WindowSize | null, remember: boolean) => void
   openDataFolder: () => Promise<void>
   quit: () => void
   getAccountState: () => Promise<AccountState>

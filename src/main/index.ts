@@ -59,6 +59,7 @@ const WIDGET_MIN_HEIGHT = 80
 const WIDGET_MAX_HEIGHT = 860
 const SCREEN_MARGIN = 14
 const DEFAULT_EDGE_MARGIN = 30
+const MIN_NORMAL_SIZE = { width: 320, height: 160 }
 const DEFAULT_FOCUS_SIZE = { width: 272, height: 180 }
 const MIN_FOCUS_SIZE = { width: 216, height: 124 }
 
@@ -81,6 +82,7 @@ let materialSupported = material !== 'solid'
 let positionSaveTimer: NodeJS.Timeout | null = null
 let lastAppliedHeight = 0
 let compactFocusActive = false
+let normalWindowSize: WindowSize | undefined
 let lastThemeKey = ''
 const hiddenTestMode = process.env.FUJIAN_TEST_HIDDEN === '1'
 const forcedLanguage = process.env.FUJIAN_LANGUAGE?.trim()
@@ -140,6 +142,7 @@ async function startApp(): Promise<void> {
   tasks = loaded.tasks
   notes = loaded.notes
   settings = loaded.settings
+  normalWindowSize = process.platform === 'darwin' ? settings.windowSize : undefined
   language = isLanguage(forcedLanguage)
     ? forcedLanguage
     : resolveLanguage(settings.language, systemLocale())
@@ -353,6 +356,7 @@ function createMainWindow(): void {
   if (settings.alwaysOnTop) {
     window.setAlwaysOnTop(true, 'floating')
   }
+  if (normalWindowSize) resizeWindowManually(normalWindowSize, false)
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => {
@@ -761,18 +765,25 @@ function registerIpc(): void {
     compactFocusActive = enabled
     updateSettings({ alwaysOnTop: enabled }, 'main')
     if (enabled) {
-      resizeCompactFocus(settings.focusWindowSize ?? DEFAULT_FOCUS_SIZE, false)
+      resizeWindowManually(settings.focusWindowSize ?? DEFAULT_FOCUS_SIZE, false)
     } else {
-      const height = lastAppliedHeight || WIDGET_MIN_HEIGHT
-      lastAppliedHeight = 0
-      resizeWindowToContent(height)
+      restoreNormalWindowSize()
     }
   })
 
-  ipcMain.on('window:compact-focus-resize', (event, size: unknown, remember: unknown) => {
-    if (!compactFocusActive || !isTrustedSender(event.sender.id)) return
+  ipcMain.on('window:manual-resize', (event, mode: unknown, size: unknown, remember: unknown) => {
+    if (process.platform !== 'darwin' || !isTrustedSender(event.sender.id)) return
+    if (mode !== (compactFocusActive ? 'focus' : 'normal')) return
+    if (size === null && mode === 'normal') {
+      if (!normalWindowSize) return
+      normalWindowSize = undefined
+      rememberWindowSize('windowSize', undefined)
+      restoreNormalWindowSize()
+      broadcastSettings('main')
+      return
+    }
     const dimensions = cleanWindowSize(size)
-    if (dimensions) resizeCompactFocus(dimensions, remember === true)
+    if (dimensions) resizeWindowManually(dimensions, remember === true)
   })
 }
 
@@ -962,8 +973,9 @@ function sendTheme(theme: ThemeInfo): void {
 }
 
 function effectiveSettings(): AppSettings {
-  if (!compactFocusActive || !mainWindow || mainWindow.isDestroyed()) return settings
-  return { ...settings, alwaysOnTop: mainWindow.isAlwaysOnTop() }
+  const current = normalWindowSize ? { ...settings, windowSize: normalWindowSize } : settings
+  if (!compactFocusActive || !mainWindow || mainWindow.isDestroyed()) return current
+  return { ...current, alwaysOnTop: mainWindow.isAlwaysOnTop() }
 }
 
 function broadcastSettings(source: SettingsChangedPayload['source']): void {
@@ -979,7 +991,7 @@ function broadcastSettings(source: SettingsChangedPayload['source']): void {
 }
 
 function resizeWindowToContent(requestedHeight: number): void {
-  if (compactFocusActive || !mainWindow || mainWindow.isDestroyed()) return
+  if (compactFocusActive || normalWindowSize || !mainWindow || mainWindow.isDestroyed()) return
   const height = Math.round(requestedHeight)
   if (height < 80) return
 
@@ -1001,22 +1013,46 @@ function resizeWindowToContent(requestedHeight: number): void {
   schedulePositionSave()
 }
 
-function resizeCompactFocus(size: WindowSize, remember: boolean): void {
+function restoreNormalWindowSize(): void {
+  if (normalWindowSize) {
+    resizeWindowManually(normalWindowSize, false)
+  } else {
+    const height = lastAppliedHeight || WIDGET_MIN_HEIGHT
+    lastAppliedHeight = 0
+    resizeWindowToContent(height)
+  }
+}
+
+function resizeWindowManually(size: WindowSize, remember: boolean): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
   const { workArea } = screen.getDisplayMatching(mainWindow.getBounds())
-  const width = Math.min(Math.max(MIN_FOCUS_SIZE.width, size.width), workArea.width - SCREEN_MARGIN * 2)
-  const height = Math.min(Math.max(MIN_FOCUS_SIZE.height, size.height), workArea.height - SCREEN_MARGIN * 2)
+  const minimum = compactFocusActive ? MIN_FOCUS_SIZE : MIN_NORMAL_SIZE
+  const width = Math.min(Math.max(minimum.width, size.width), workArea.width - SCREEN_MARGIN * 2)
+  const height = Math.min(Math.max(minimum.height, size.height), workArea.height - SCREEN_MARGIN * 2)
   const [currentWidth, currentHeight] = mainWindow.getContentSize()
   if (width !== currentWidth || height !== currentHeight) {
     applyContentSize(mainWindow, width, height)
     fitWindowToDisplay(mainWindow)
   }
 
-  if (!remember || (settings.focusWindowSize?.width === width && settings.focusWindowSize.height === height)) return
-  const next = { ...settings, focusWindowSize: { width, height } }
+  const appliedSize = { width, height }
+  if (!compactFocusActive) {
+    const wasAutomatic = !normalWindowSize
+    normalWindowSize = appliedSize
+    if (wasAutomatic) broadcastSettings('main')
+  }
+  if (remember) rememberWindowSize(compactFocusActive ? 'focusWindowSize' : 'windowSize', appliedSize)
+}
+
+function rememberWindowSize(key: 'windowSize' | 'focusWindowSize', size: WindowSize | undefined): void {
+  const previous = settings[key]
+  if (previous?.width === size?.width && previous?.height === size?.height) return
+  const next = { ...settings }
+  if (size) next[key] = size
+  else delete next[key]
+  settings = next
   try {
-    store.saveSettings(next)
-    settings = next
+    store.saveSettings(settings)
   } catch (error) {
     addWarning(t('设置未能写入磁盘：{message}', { message: messageOf(error) }))
   }

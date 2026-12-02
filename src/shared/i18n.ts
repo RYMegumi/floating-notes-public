@@ -62,6 +62,8 @@ const EN: Record<string, string> = {
   "退出专注": "Exit focus",
   "退出专注模式": "Exit focus mode",
   "调整专注窗口大小": "Resize focus window",
+  "调整窗口大小": "Resize window",
+  "双击恢复默认大小": "Double-click to restore the default size",
   "进入专注模式": "Enter focus mode",
   "编辑任务": "Edit task",
   "编辑随记": "Edit note",
