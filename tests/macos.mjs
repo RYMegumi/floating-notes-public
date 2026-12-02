@@ -357,6 +357,32 @@ try {
     '放大后窗口底色铺满可用区域'
   )
 
+  await page.getByRole('tab', { name: '随记' }).click()
+  const gripAppearance = () => normalGrip.evaluate((element) => {
+    const { color, backgroundColor } = getComputedStyle(element)
+    const bounds = element.getBoundingClientRect()
+    return {
+      color,
+      backgroundColor,
+      hovered: element.matches(':hover'),
+      right: innerWidth - bounds.right,
+      bottom: innerHeight - bounds.bottom
+    }
+  })
+  const idleGrip = await gripAppearance()
+  await normalGrip.hover()
+  const hoveredGrip = await gripAppearance()
+  check(
+    hoveredGrip.hovered && hoveredGrip.color === idleGrip.color &&
+      hoveredGrip.backgroundColor === idleGrip.backgroundColor,
+    '随记页缩放手柄悬停时保持原有颜色和背景'
+  )
+  check(
+    hoveredGrip.right === 6 && hoveredGrip.bottom === 6,
+    '普通窗口的缩放手柄与右边和底边等距'
+  )
+  await page.getByRole('tab', { name: '待办' }).click()
+
   await page.getByRole('button', { name: '设置与归档' }).click()
   await page.locator('.settings-view').waitFor()
   const gripBeforeScroll = await normalGrip.boundingBox()

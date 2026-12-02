@@ -257,7 +257,7 @@ textarea:focus-visible {
   width: 7px;
 }
 
-.window-resize-handle:hover {
+.app--compact-focus .window-resize-handle:hover {
   color: var(--text);
   background: var(--surface-hover);
 }
@@ -272,8 +272,7 @@ textarea:focus-visible {
 
 .app--resizable > .window-resize-handle {
   position: fixed;
-  right: 16px;
-  bottom: 8px;
+  inset: auto 6px 6px auto;
   z-index: 5;
 }
 
@@ -291,8 +290,7 @@ textarea:focus-visible {
 }
 
 :root[data-material="solid"] .app--resizable > .window-resize-handle {
-  right: 24px;
-  bottom: 16px;
+  inset: auto 14px 14px auto;
 }
 
 :root[data-material="solid"] body {
