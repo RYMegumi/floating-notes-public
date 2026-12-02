@@ -1177,6 +1177,16 @@ function animateContentBounds(
   const startedAt = Date.now()
   const duration = 180
 
+  // Text should wrap at the destination width once, not on every frame.
+  // Snap the width first, then interpolate only the height. On Windows this
+  // keeps the animation cheap and avoids mid-transition line reflow.
+  window.setContentBounds({
+    x: target.x,
+    y: start.y,
+    width: target.width,
+    height: start.height
+  })
+
   const step = (): void => {
     if (window.isDestroyed()) {
       stopWindowAnimation()
@@ -1185,13 +1195,13 @@ function animateContentBounds(
     const progress = Math.min(1, (Date.now() - startedAt) / duration)
     const eased = 1 - Math.pow(1 - progress, 3)
     window.setContentBounds({
-      x: Math.round(start.x + (target.x - start.x) * eased),
+      x: target.x,
       y: Math.round(start.y + (target.y - start.y) * eased),
-      width: Math.round(start.width + (target.width - start.width) * eased),
+      width: target.width,
       height: Math.round(start.height + (target.height - start.height) * eased)
     })
     if (progress < 1) {
-      windowAnimationTimer = setTimeout(step, 16)
+      windowAnimationTimer = setTimeout(step, 8)
     } else {
       windowAnimationTimer = null
       windowAnimationTarget = null
