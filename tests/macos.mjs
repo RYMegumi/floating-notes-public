@@ -162,6 +162,13 @@ try {
     (await page.evaluate(() => document.documentElement.dataset.material)) === 'vibrancy',
     '渲染层使用玻璃/半透明材质'
   )
+  check(
+    await page.locator('.app--vibrancy').evaluate((element) =>
+      getComputedStyle(element).borderRadius === '0px' &&
+      getComputedStyle(element, '::after').content === 'none'
+    ),
+    'macOS 玻璃窗口的圆角和外缘由原生窗口绘制'
+  )
 
   const task = page.locator('.task', { hasText: 'macOS 原生行为检查' })
   const toast = page.locator('.toast').filter({
@@ -264,6 +271,7 @@ try {
   await page.waitForFunction(() => innerWidth === 230 && innerHeight === 150)
   check((await getSize()).join('×') === '230×150', '拖拽右下角可同时缩小原生窗口的长和宽')
   await grip.press('ArrowRight')
+  await page.waitForFunction(() => innerWidth === 242 && innerHeight === 150)
   await grip.press('ArrowDown')
   await page.waitForFunction(() => innerWidth === 242 && innerHeight === 162)
   check(

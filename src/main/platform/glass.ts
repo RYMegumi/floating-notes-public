@@ -43,7 +43,8 @@ export function applyLiquidGlass(window: BrowserWindow): boolean {
 
   try {
     const id = addon.addView(window.getNativeWindowHandle(), {
-      cornerRadius: 20,
+      // AppKit clips the entire window to its native corner shape.
+      cornerRadius: 0,
       tintColor: '#00000000',
       opaque: false
     })
