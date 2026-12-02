@@ -85,6 +85,8 @@ let material: WindowMaterial = preferredWindowMaterial()
 let materialSupported = material !== 'solid'
 let positionSaveTimer: NodeJS.Timeout | null = null
 let lastAppliedHeight = 0
+let windowAnimationTimer: NodeJS.Timeout | null = null
+let windowAnimationTarget: string | null = null
 let windowPage: WindowPage = 'tasks'
 let normalSizeBeforeFocus: { page: WindowPage; size: WindowSize } | null = null
 let normalWindowSizes: Partial<Record<WindowTab, WindowSize>> = {}
@@ -1125,20 +1127,79 @@ function applyWindowSize(window: BrowserWindow, size: WindowSize, animate: boole
       height: size.height + current.height - content.height
     }
     const position = windowPositionInDisplay(frame, screen.getDisplayMatching(current).workArea)
-    window.setContentBounds({
+
+    if (process.platform === 'darwin') {
+      window.setContentBounds({
+        x: content.x + position.x - current.x,
+        y: content.y + position.y - current.y,
+        ...size
+      }, true)
+      return
+    }
+
+    animateContentBounds(window, {
       x: content.x + position.x - current.x,
       y: content.y + position.y - current.y,
       ...size
-    }, true)
+    })
     return
   }
 
+  stopWindowAnimation()
   applyContentSize(window, size.width, size.height)
   const updated = window.getBounds()
   const position = windowPositionInDisplay(updated, screen.getDisplayMatching(updated).workArea)
   if (position.x !== updated.x || position.y !== updated.y) {
     window.setPosition(position.x, position.y)
   }
+}
+
+function stopWindowAnimation(): void {
+  if (windowAnimationTimer) clearTimeout(windowAnimationTimer)
+  windowAnimationTimer = null
+  windowAnimationTarget = null
+}
+
+/**
+ * Electron only honors the native animate flag on macOS. Windows gets the same
+ * short interpolation here so switching between pages does not snap.
+ */
+function animateContentBounds(
+  window: BrowserWindow,
+  target: Electron.Rectangle
+): void {
+  const key = `${target.x}:${target.y}:${target.width}:${target.height}`
+  if (windowAnimationTarget === key) return
+  stopWindowAnimation()
+  windowAnimationTarget = key
+
+  const start = window.getContentBounds()
+  const startedAt = Date.now()
+  const duration = 180
+
+  const step = (): void => {
+    if (window.isDestroyed()) {
+      stopWindowAnimation()
+      return
+    }
+    const progress = Math.min(1, (Date.now() - startedAt) / duration)
+    const eased = 1 - Math.pow(1 - progress, 3)
+    window.setContentBounds({
+      x: Math.round(start.x + (target.x - start.x) * eased),
+      y: Math.round(start.y + (target.y - start.y) * eased),
+      width: Math.round(start.width + (target.width - start.width) * eased),
+      height: Math.round(start.height + (target.height - start.height) * eased)
+    })
+    if (progress < 1) {
+      windowAnimationTimer = setTimeout(step, 16)
+    } else {
+      windowAnimationTimer = null
+      windowAnimationTarget = null
+      schedulePositionSave()
+    }
+  }
+
+  step()
 }
 
 function windowPositionInDisplay(bounds: Electron.Rectangle, area: Electron.Rectangle): { x: number; y: number } {
