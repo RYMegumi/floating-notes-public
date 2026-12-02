@@ -306,11 +306,15 @@ try {
   await page.waitForTimeout(1200)
   const focusTimerLater = await page.locator('.focus-banner__timer').innerText()
   check(focusTimerLater !== focusTimerStart, '专注计时器会随时间增长')
-  check(await page.locator('.task.is-dimmed').count() === 7, '专注模式下其余任务全部变暗')
-  const dimOpacity = await page.locator('.task.is-dimmed').first().evaluate((element) => {
-    return Number.parseFloat(window.getComputedStyle(element).opacity)
-  })
-  check(dimOpacity <= 0.4, '变暗任务的透明度不高于 0.4')
+  if (process.platform === 'darwin') {
+    check(await page.locator('.app--compact-focus .task').count() === 1, '极简窗口只展示当前任务')
+  } else {
+    check(await page.locator('.task.is-dimmed').count() === 7, '专注模式下其余任务全部变暗')
+    const dimOpacity = await page.locator('.task.is-dimmed').first().evaluate((element) => {
+      return Number.parseFloat(window.getComputedStyle(element).opacity)
+    })
+    check(dimOpacity <= 0.4, '变暗任务的透明度不高于 0.4')
+  }
   check(
     (await page.locator('.task.is-focused .task__note').innerText()).includes('上线节奏'),
     '专注任务默认展示完整备注'
@@ -331,13 +335,17 @@ try {
   await archiveTarget.getByRole('button', { name: '专注模式' }).click()
   await waitForWindowSettled(300)
   await page.waitForTimeout(1200)
-  await archiveTarget.click({ button: 'right' })
-  await page.locator('.context-menu').waitFor({ state: 'visible' })
-  await page.getByRole('menuitem', { name: /归档/ }).click()
+  if (process.platform === 'darwin') {
+    await archiveTarget.getByRole('button', { name: '归档', exact: true }).click()
+  } else {
+    await archiveTarget.click({ button: 'right' })
+    await page.locator('.context-menu').waitFor({ state: 'visible' })
+    await page.getByRole('menuitem', { name: /归档/ }).click()
+  }
   await waitForWindowSettled(350)
   check(
     !(await taskTitles()).includes('更新个人作品集首页'),
-    '右键归档后任务从桌面列表消失'
+    '归档后任务从桌面列表消失'
   )
   check(await page.locator('.toast').count() === 1, '归档后出现可撤销提示')
   await page.locator('.toast__close').click()

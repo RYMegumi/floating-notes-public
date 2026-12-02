@@ -10,7 +10,7 @@ import {
 import { basename, dirname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { isLanguagePreference } from '../shared/i18n'
-import type { AppSettings, Note, Task, ThemePreference, WindowPosition } from '../shared/types'
+import type { AppSettings, Note, Task, ThemePreference, WindowPosition, WindowSize } from '../shared/types'
 
 interface TaskFile {
   version: 1
@@ -122,8 +122,17 @@ function cleanWindowPosition(value: unknown): WindowPosition | null {
   return { x: Math.round(value.x), y: Math.round(value.y) }
 }
 
+export function cleanWindowSize(value: unknown): WindowSize | undefined {
+  if (
+    !isRecord(value) || !isFiniteNumber(value.width) || !isFiniteNumber(value.height) ||
+    value.width <= 0 || value.height <= 0
+  ) return undefined
+  return { width: Math.round(value.width), height: Math.round(value.height) }
+}
+
 export function sanitizeSettings(value: unknown): AppSettings {
   const source = isRecord(value) ? value : {}
+  const focusWindowSize = cleanWindowSize(source.focusWindowSize)
   return {
     theme:
       typeof source.theme === 'string' && THEMES.includes(source.theme as ThemePreference)
@@ -140,7 +149,8 @@ export function sanitizeSettings(value: unknown): AppSettings {
       typeof source.launchAtLogin === 'boolean'
         ? source.launchAtLogin
         : DEFAULT_SETTINGS.launchAtLogin,
-    windowPosition: cleanWindowPosition(source.windowPosition)
+    windowPosition: cleanWindowPosition(source.windowPosition),
+    ...(focusWindowSize ? { focusWindowSize } : {})
   }
 }
 

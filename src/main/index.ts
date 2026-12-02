@@ -34,7 +34,7 @@ import {
   windowChromeOptions,
   type WindowMaterial
 } from './platform'
-import { LocalStore, sanitizeSettings } from './store'
+import { cleanWindowSize, LocalStore, sanitizeSettings } from './store'
 import { currentTheme } from './theme'
 import type {
   AccountActionResult,
@@ -48,7 +48,8 @@ import type {
   SettingsChangedPayload,
   SettingsResult,
   Task,
-  ThemeInfo
+  ThemeInfo,
+  WindowSize
 } from '../shared/types'
 
 const WIDGET_WIDTH = 408
@@ -58,6 +59,8 @@ const WIDGET_MIN_HEIGHT = 80
 const WIDGET_MAX_HEIGHT = 860
 const SCREEN_MARGIN = 14
 const DEFAULT_EDGE_MARGIN = 30
+const DEFAULT_FOCUS_SIZE = { width: 272, height: 180 }
+const MIN_FOCUS_SIZE = { width: 216, height: 124 }
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -77,6 +80,7 @@ let material: WindowMaterial = preferredWindowMaterial()
 let materialSupported = material !== 'solid'
 let positionSaveTimer: NodeJS.Timeout | null = null
 let lastAppliedHeight = 0
+let compactFocusActive = false
 let lastThemeKey = ''
 const hiddenTestMode = process.env.FUJIAN_TEST_HIDDEN === '1'
 const forcedLanguage = process.env.FUJIAN_LANGUAGE?.trim()
@@ -376,6 +380,7 @@ function createMainWindow(): void {
   })
   window.on('closed', () => {
     mainWindow = null
+    compactFocusActive = false
   })
 
   window.on('show', () => {
@@ -749,6 +754,25 @@ function registerIpc(): void {
     if (typeof height !== 'number' || !Number.isFinite(height)) return
     resizeWindowToContent(height)
   })
+
+  ipcMain.on('window:compact-focus', (event, enabled: unknown) => {
+    if (process.platform !== 'darwin' || !isTrustedSender(event.sender.id)) return
+    if (typeof enabled !== 'boolean' || enabled === compactFocusActive) return
+    compactFocusActive = enabled
+    if (enabled) {
+      resizeCompactFocus(settings.focusWindowSize ?? DEFAULT_FOCUS_SIZE, false)
+    } else {
+      const height = lastAppliedHeight || WIDGET_MIN_HEIGHT
+      lastAppliedHeight = 0
+      resizeWindowToContent(height)
+    }
+  })
+
+  ipcMain.on('window:compact-focus-resize', (event, size: unknown, remember: unknown) => {
+    if (!compactFocusActive || !isTrustedSender(event.sender.id)) return
+    const dimensions = cleanWindowSize(size)
+    if (dimensions) resizeCompactFocus(dimensions, remember === true)
+  })
 }
 
 function isTrustedSender(senderId: number): boolean {
@@ -942,7 +966,7 @@ function broadcastSettings(source: SettingsChangedPayload['source']): void {
 }
 
 function resizeWindowToContent(requestedHeight: number): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (compactFocusActive || !mainWindow || mainWindow.isDestroyed()) return
   const height = Math.round(requestedHeight)
   if (height < 80) return
 
@@ -959,8 +983,34 @@ function resizeWindowToContent(requestedHeight: number): void {
 
   lastAppliedHeight = targetHeight
   applyContentSize(mainWindow, WIDGET_WIDTH, targetHeight)
+  fitWindowToDisplay(mainWindow)
+  maybeShowWindow()
+  schedulePositionSave()
+}
 
-  const updated = mainWindow.getBounds()
+function resizeCompactFocus(size: WindowSize, remember: boolean): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  const { workArea } = screen.getDisplayMatching(mainWindow.getBounds())
+  const width = Math.min(Math.max(MIN_FOCUS_SIZE.width, size.width), workArea.width - SCREEN_MARGIN * 2)
+  const height = Math.min(Math.max(MIN_FOCUS_SIZE.height, size.height), workArea.height - SCREEN_MARGIN * 2)
+  const [currentWidth, currentHeight] = mainWindow.getContentSize()
+  if (width !== currentWidth || height !== currentHeight) {
+    applyContentSize(mainWindow, width, height)
+    fitWindowToDisplay(mainWindow)
+  }
+
+  if (!remember || (settings.focusWindowSize?.width === width && settings.focusWindowSize.height === height)) return
+  const next = { ...settings, focusWindowSize: { width, height } }
+  try {
+    store.saveSettings(next)
+    settings = next
+  } catch (error) {
+    addWarning(t('设置未能写入磁盘：{message}', { message: messageOf(error) }))
+  }
+}
+
+function fitWindowToDisplay(window: BrowserWindow): void {
+  const updated = window.getBounds()
   const area = screen.getDisplayMatching(updated).workArea
   let x = updated.x
   let y = updated.y
@@ -975,11 +1025,8 @@ function resizeWindowToContent(requestedHeight: number): void {
   if (y < area.y + SCREEN_MARGIN) y = area.y + SCREEN_MARGIN
 
   if (x !== updated.x || y !== updated.y) {
-    mainWindow.setPosition(Math.round(x), Math.round(y))
+    window.setPosition(Math.round(x), Math.round(y))
   }
-
-  maybeShowWindow()
-  schedulePositionSave()
 }
 
 function applyContentSize(window: BrowserWindow, width: number, height: number): void {

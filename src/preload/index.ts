@@ -13,7 +13,8 @@ import type {
   SettingsChangedPayload,
   SettingsResult,
   Task,
-  ThemeInfo
+  ThemeInfo,
+  WindowSize
 } from '../shared/types'
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
@@ -34,6 +35,12 @@ const api: FujianApi = {
     ipcRenderer.invoke('settings:update', patch) as Promise<SettingsResult>,
   resizeWindow: (height: number) => {
     ipcRenderer.send('window:resize', height)
+  },
+  setCompactFocus: (enabled: boolean) => {
+    ipcRenderer.send('window:compact-focus', enabled)
+  },
+  resizeCompactFocus: (size: WindowSize, remember: boolean) => {
+    ipcRenderer.send('window:compact-focus-resize', size, remember)
   },
   openDataFolder: () => ipcRenderer.invoke('app:open-data-folder') as Promise<void>,
   quit: () => {

@@ -34,12 +34,18 @@ export interface WindowPosition {
   y: number
 }
 
+export interface WindowSize {
+  width: number
+  height: number
+}
+
 export interface AppSettings {
   theme: ThemePreference
   language: LanguagePreference
   alwaysOnTop: boolean
   launchAtLogin: boolean
   windowPosition: WindowPosition | null
+  focusWindowSize?: WindowSize
 }
 
 export interface ThemeInfo {
@@ -127,6 +133,8 @@ export interface FujianApi {
   saveNotes: (notes: Note[]) => Promise<SaveNotesResult>
   updateSettings: (patch: Partial<AppSettings>) => Promise<SettingsResult>
   resizeWindow: (height: number) => void
+  setCompactFocus: (enabled: boolean) => void
+  resizeCompactFocus: (size: WindowSize, remember: boolean) => void
   openDataFolder: () => Promise<void>
   quit: () => void
   getAccountState: () => Promise<AccountState>

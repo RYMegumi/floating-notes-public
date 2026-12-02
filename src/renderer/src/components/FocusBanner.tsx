@@ -1,13 +1,15 @@
 import { Target, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useI18n } from '../i18n'
 import { formatFocusClock } from '../utils/focus'
 
 interface FocusBannerProps {
   elapsedMs: number
-  onExit: () => void
+  onExit?: () => void
+  children?: ReactNode
 }
 
-export function FocusBanner({ elapsedMs, onExit }: FocusBannerProps) {
+export function FocusBanner({ elapsedMs, onExit, children }: FocusBannerProps) {
   const { t } = useI18n()
   return (
     <div className="focus-banner" role="status" aria-live="polite">
@@ -21,16 +23,19 @@ export function FocusBanner({ elapsedMs, onExit }: FocusBannerProps) {
       >
         {formatFocusClock(elapsedMs)}
       </span>
-      <button
-        type="button"
-        className="focus-banner__exit"
-        onClick={onExit}
-        aria-label={t('退出专注模式')}
-        title={t('退出专注模式')}
-      >
-        <X size={12.5} strokeWidth={2.2} />
-        {t('退出')}
-      </button>
+      {onExit && (
+        <button
+          type="button"
+          className="focus-banner__exit"
+          onClick={onExit}
+          aria-label={t('退出专注模式')}
+          title={t('退出专注模式')}
+        >
+          <X size={12.5} strokeWidth={2.2} />
+          {t('退出')}
+        </button>
+      )}
+      {children}
     </div>
   )
 }

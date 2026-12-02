@@ -15,6 +15,23 @@ interface TopBarProps {
   onOpenSettings: () => void
 }
 
+export function PinButton({ pinned, onToggle }: { pinned: boolean; onToggle: () => void }) {
+  const { t } = useI18n()
+  const label = t(pinned ? '取消窗口置顶' : '窗口置顶')
+  return (
+    <button
+      type="button"
+      className={`icon-button pin-button${pinned ? ' is-active' : ''}`}
+      onClick={onToggle}
+      title={label}
+      aria-label={label}
+      aria-pressed={pinned}
+    >
+      <Pin size={16} strokeWidth={2} />
+    </button>
+  )
+}
+
 export function TopBar({
   now,
   platform,
@@ -40,16 +57,7 @@ export function TopBar({
       </div>
 
       <div className="topbar__actions no-drag">
-        <button
-          type="button"
-          className={`icon-button pin-button${alwaysOnTop ? ' is-active' : ''}`}
-          onClick={onTogglePin}
-          title={alwaysOnTop ? t('取消窗口置顶') : t('窗口置顶')}
-          aria-label={alwaysOnTop ? t('取消窗口置顶') : t('窗口置顶')}
-          aria-pressed={alwaysOnTop}
-        >
-          <Pin size={16} strokeWidth={2} />
-        </button>
+        <PinButton pinned={alwaysOnTop} onToggle={onTogglePin} />
         <button
           type="button"
           className={`add-button${composerOpen ? ' is-open' : ''}`}

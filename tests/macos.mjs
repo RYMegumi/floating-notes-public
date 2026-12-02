@@ -23,10 +23,20 @@ fs.writeFileSync(
         {
           id: 'macos-test-task',
           title: 'macOS 原生行为检查',
-          note: '',
+          note: Array.from({ length: 30 }, (_, index) => `第 ${index + 1} 条专注任务详情`).join('\n'),
           important: false,
           urgent: false,
           createdAt: new Date(now.getTime() - 60_000).toISOString(),
+          updatedAt: null,
+          archivedAt: null
+        },
+        {
+          id: 'another-task',
+          title: '另一条普通任务',
+          note: '',
+          important: false,
+          urgent: false,
+          createdAt: now.toISOString(),
           updatedAt: null,
           archivedAt: null
         }
@@ -178,6 +188,78 @@ try {
     await task.waitFor({ state: 'visible', timeout: 5000 })
     await page.getByRole('button', { name: '设置与归档' }).click()
   }
+
+  await page.getByRole('button', { name: '返回任务列表' }).click()
+  const compact = page.locator('.app--compact-focus')
+  const getSize = () => app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].getContentSize()
+  )
+  const enterFocus = async () => {
+    await task.click({ button: 'right', timeout: 5000 })
+    await page.getByRole('menuitem', { name: '进入专注模式' }).click()
+    await compact.waitFor({ state: 'visible', timeout: 5000 })
+  }
+  await enterFocus()
+  await page.waitForFunction(() => innerWidth === 272 && innerHeight === 180)
+  check(
+    await compact.locator('.task').count() === 1 &&
+      await page.locator('.topbar, .main-switch, .task__meta').count() === 0,
+    '极简专注只显示当前任务并隐藏完整界面的入口和元数据'
+  )
+  await page.getByRole('button', { name: '窗口置顶' }).click()
+  await page.getByRole('button', { name: '取消窗口置顶' }).waitFor()
+  check(
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isAlwaysOnTop()),
+    '极简专注中的置顶按钮更新了原生窗口状态'
+  )
+
+  const details = compact.locator('.compact-focus__details')
+  const title = compact.getByRole('heading', { name: 'macOS 原生行为检查' })
+  const titleY = (await title.boundingBox()).y
+  await details.hover()
+  await page.mouse.wheel(0, 300)
+  await page.waitForFunction(() => document.querySelector('.compact-focus__details').scrollTop > 0)
+  check(
+    (await getSize()).join('×') === '272×180' && (await title.boundingBox()).y === titleY,
+    '滚动长详情时窗口尺寸和任务标题位置保持不变'
+  )
+
+  const grip = page.getByRole('button', { name: '调整专注窗口大小' })
+  const gripBounds = await grip.boundingBox()
+  const x = gripBounds.x + gripBounds.width / 2
+  const y = gripBounds.y + gripBounds.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 42, y - 30, { steps: 6 })
+  await page.mouse.up()
+  await page.waitForFunction(() => innerWidth === 230 && innerHeight === 150)
+  check((await getSize()).join('×') === '230×150', '拖拽右下角可同时缩小原生窗口的长和宽')
+  await grip.press('ArrowRight')
+  await grip.press('ArrowDown')
+  await page.waitForFunction(() => innerWidth === 242 && innerHeight === 162)
+  check(
+    await page.getByRole('button', { name: '归档', exact: true }).isVisible(),
+    '缩放后归档按钮仍可见'
+  )
+  await app.evaluate(({ Menu }) => {
+    const menu = Menu.getApplicationMenu()
+    const appMenu = menu?.items.find((item) => item.label === '浮笺')
+    appMenu?.submenu?.items.find((item) => item.label?.startsWith('设置'))?.click()
+  })
+  await page.keyboard.press('Meta+n')
+  await page.waitForTimeout(100)
+  check(await compact.isVisible() && await page.locator('.composer, .settings-view').count() === 0,
+    '专注期间新建与设置快捷操作不会切回完整界面')
+
+  await page.getByRole('button', { name: '退出专注模式' }).click()
+  await page.waitForFunction(() => innerWidth === 408)
+  check(await page.locator('.topbar').isVisible(), '退出专注恢复完整界面和窗口宽度')
+  await enterFocus()
+  await page.waitForFunction(() => innerWidth === 242 && innerHeight === 162)
+  const savedSize = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).focusWindowSize
+  check(savedSize?.width === 242 && savedSize?.height === 162, '重新进入专注时使用上次保存的尺寸')
+  await page.keyboard.press('Escape')
+  await compact.waitFor({ state: 'hidden', timeout: 5000 })
 
   check(pageErrors.length === 0, `渲染进程无错误${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`)
 

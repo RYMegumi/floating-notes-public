@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { CircleAlert, RefreshCw, X } from 'lucide-react'
 import { translate, type Language } from '@shared/i18n'
 import type {
@@ -20,6 +20,7 @@ import { TaskItem } from './components/TaskItem'
 import { NoteItem } from './components/NoteItem'
 import { EmptyState } from './components/EmptyState'
 import { FocusBanner } from './components/FocusBanner'
+import { CompactFocusView } from './components/CompactFocusView'
 import { TaskContextMenu } from './components/TaskContextMenu'
 import { NoteContextMenu } from './components/NoteContextMenu'
 import { SettingsView } from './components/SettingsView'
@@ -158,6 +159,8 @@ export default function App() {
 
   useEffect(() => {
     let alive = true
+    const compactFocusIsActive = () =>
+      document.documentElement.dataset.platform === 'darwin' && focusSessionRef.current !== null
 
     const unsubscribeTheme = window.fujian.onThemeChanged((nextTheme) => {
       if (!alive) return
@@ -185,7 +188,7 @@ export default function App() {
       setNotes(next)
     })
     const unsubscribeOpenSettings = window.fujian.onOpenSettings(() => {
-      if (!alive) return
+      if (!alive || compactFocusIsActive()) return
       setView('settings')
       setComposer(null)
       finishFocusRef.current()
@@ -193,7 +196,7 @@ export default function App() {
       setContextMenu(null)
     })
     const unsubscribeNewTask = window.fujian.onNewTask(() => {
-      if (!alive) return
+      if (!alive || compactFocusIsActive()) return
       setView('tasks')
       setMainTab('tasks')
       setNoteEdit(null)
@@ -203,7 +206,7 @@ export default function App() {
       setComposer({ kind: 'task', mode: 'create' })
     })
     const unsubscribeNewNote = window.fujian.onNewNote(() => {
-      if (!alive) return
+      if (!alive || compactFocusIsActive()) return
       setView('tasks')
       setMainTab('notes')
       setNoteEdit(null)
@@ -292,7 +295,24 @@ export default function App() {
     }
   }, [])
 
+  const activeTasks = useMemo(() => sortActiveTasks(tasks), [tasks])
+  const activeNotes = useMemo(() => sortActiveNotes(notes), [notes])
+  const archivedTasks = useMemo(() => sortArchivedTasks(tasks), [tasks])
+  const archivedNotes = useMemo(() => sortArchivedNotes(notes), [notes])
+  const focusedTask = useMemo(
+    () => activeTasks.find((task) => task.id === focusedId) ?? null,
+    [activeTasks, focusedId]
+  )
+  const focusedMode = Boolean(focusedTask)
+  const platform = appMeta?.platform
+  const compactFocus = platform === 'darwin' && focusedMode
+
+  useLayoutEffect(() => {
+    if (platform === 'darwin') window.fujian.setCompactFocus(compactFocus)
+  }, [compactFocus, platform])
+
   useEffect(() => {
+    if (compactFocus) return
     let frame = 0
     let lastHeight = 0
 
@@ -328,7 +348,7 @@ export default function App() {
       window.removeEventListener('resize', schedule)
       if (frame) window.cancelAnimationFrame(frame)
     }
-  }, [loading])
+  }, [compactFocus, loading])
 
   useEffect(() => {
     if (!highlightedId) return
@@ -357,16 +377,6 @@ export default function App() {
       finishFocusRef.current()
     }
   }, [focusedId, tasks])
-
-  const activeTasks = useMemo(() => sortActiveTasks(tasks), [tasks])
-  const activeNotes = useMemo(() => sortActiveNotes(notes), [notes])
-  const archivedTasks = useMemo(() => sortArchivedTasks(tasks), [tasks])
-  const archivedNotes = useMemo(() => sortArchivedNotes(notes), [notes])
-  const focusedTask = useMemo(
-    () => activeTasks.find((task) => task.id === focusedId) ?? null,
-    [activeTasks, focusedId]
-  )
-  const focusedMode = Boolean(focusedTask)
 
   useEffect(() => {
     if (!focusedTask || focusStartedAt === null) {
@@ -840,13 +850,15 @@ export default function App() {
       setNoteEdit(null)
       setEditingKeywordsId(null)
       setContextMenu(null)
-      window.setTimeout(() => {
-        document
-          .querySelector<HTMLElement>(`[data-task-id="${window.CSS.escape(taskId)}"]`)
-          ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-      }, 50)
+      if (platform !== 'darwin') {
+        window.setTimeout(() => {
+          document
+            .querySelector<HTMLElement>(`[data-task-id="${window.CSS.escape(taskId)}"]`)
+            ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        }, 50)
+      }
     },
-    [finishFocus]
+    [finishFocus, platform]
   )
 
   const exitFocus = finishFocus
@@ -937,7 +949,7 @@ export default function App() {
       const commandKey = event.ctrlKey || event.metaKey
 
       if (commandKey && event.key.toLowerCase() === 'n') {
-        if (loading || deleteTarget) return
+        if (loading || deleteTarget || compactFocus) return
         // Command+Shift+N always targets a note; Command+N follows the
         // currently visible tab. Opening (not toggling) keeps the macOS menu
         // accelerator and the renderer shortcut harmless together.
@@ -947,7 +959,7 @@ export default function App() {
       }
 
       if (commandKey && event.key === ',') {
-        if (loading || deleteTarget) return
+        if (loading || deleteTarget || compactFocus) return
         event.preventDefault()
         openSettings()
         return
@@ -998,6 +1010,7 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [
+    compactFocus,
     composer,
     contextMenu,
     deleteTarget,
@@ -1069,6 +1082,25 @@ export default function App() {
       : null
   const contextNote =
     contextMenu?.kind === 'note' ? notes.find((note) => note.id === contextMenu.id) ?? null : null
+
+  if (compactFocus && focusedTask) {
+    return (
+      <I18nProvider language={language}>
+        <main className={`app app--${material} app--focus-mode app--compact-focus`}>
+          <CompactFocusView
+            key={focusedTask.id}
+            task={focusedTask}
+            elapsedMs={focusElapsedMs}
+            pinned={settings.alwaysOnTop}
+            onTogglePin={() => void persistSetting({ alwaysOnTop: !settings.alwaysOnTop }, 'alwaysOnTop')}
+            onExit={exitFocus}
+            onArchive={() => archiveTask(focusedTask.id)}
+          />
+          {toast?.tone === 'error' && <Toast toast={toast} onDismiss={() => dismissToast(toast.id)} />}
+        </main>
+      </I18nProvider>
+    )
+  }
 
   return (
     <I18nProvider language={language}>
