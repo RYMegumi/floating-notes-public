@@ -190,6 +190,15 @@ try {
   }
 
   await page.getByRole('button', { name: '返回任务列表' }).click()
+  await task.locator('.task__summary').click()
+  await task.locator('.task__note').waitFor()
+  const normalAppearance = await task.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+    return {
+      surface: getComputedStyle(element).backgroundColor,
+      note: getComputedStyle(element.querySelector('.task__note')).color
+    }
+  })
   const compact = page.locator('.app--compact-focus')
   const getSize = () => app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].getContentSize()
@@ -201,6 +210,14 @@ try {
   }
   await enterFocus()
   await page.waitForFunction(() => innerWidth === 272 && innerHeight === 180)
+  const focusAppearance = await compact.locator('.compact-focus__card').evaluate((element) => ({
+    surface: getComputedStyle(element).backgroundColor,
+    note: getComputedStyle(element.querySelector('.task__note')).color
+  }))
+  check(
+    focusAppearance.surface === normalAppearance.surface && focusAppearance.note === normalAppearance.note,
+    '专注卡片和备注沿用完整视图的底色和次级文字颜色'
+  )
   check(
     await compact.locator('.task').count() === 1 &&
       await page.locator('.topbar, .main-switch, .task__meta').count() === 0,
@@ -258,6 +275,24 @@ try {
   await page.waitForFunction(() => innerWidth === 242 && innerHeight === 162)
   const savedSize = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).focusWindowSize
   check(savedSize?.width === 242 && savedSize?.height === 162, '重新进入专注时使用上次保存的尺寸')
+  await page.evaluate(() => window.fujian.resizeCompactFocus({ width: 1, height: 1 }, false))
+  await page.waitForFunction(() => innerWidth === 216 && innerHeight === 124)
+  const [smallGrip, smallArchive, smallDetails, smallFooter] = await Promise.all([
+    grip.boundingBox(),
+    compact.getByRole('button', { name: '归档', exact: true }).boundingBox(),
+    details.boundingBox(),
+    compact.locator('.compact-focus__actions').boundingBox()
+  ])
+  check(
+    smallGrip.x + smallGrip.width <= 216 - 16 &&
+      smallGrip.y + smallGrip.height <= 124 - 10 &&
+      smallArchive.x + smallArchive.width < smallGrip.x,
+    '最小尺寸下调整手柄仍避开圆角并与归档按钮分开'
+  )
+  check(
+    smallFooter.y - (smallDetails.y + smallDetails.height) >= 8,
+    '最小尺寸下备注和分隔线之间仍保留留白'
+  )
   await page.keyboard.press('Escape')
   await compact.waitFor({ state: 'hidden', timeout: 5000 })
 

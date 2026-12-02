@@ -316,7 +316,8 @@ try {
     check(dimOpacity <= 0.4, '变暗任务的透明度不高于 0.4')
   }
   check(
-    (await page.locator('.task.is-focused .task__note').innerText()).includes('上线节奏'),
+    (await page.locator('.task.is-focused .task__note, .compact-focus__card .task__note').innerText())
+      .includes('上线节奏'),
     '专注任务默认展示完整备注'
   )
   await shot('04-focus-dark')

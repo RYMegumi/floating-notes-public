@@ -65,7 +65,7 @@ export function CompactFocusView({
       <FocusBanner elapsedMs={elapsedMs}>
         <PinButton pinned={pinned} onToggle={onTogglePin} />
       </FocusBanner>
-      <article className="task is-focused compact-focus__card" data-task-id={task.id}>
+      <article className="task is-expanded compact-focus__card" data-task-id={task.id}>
         <h1 id="focus-task-title" className="task__title" title={task.title}>{task.title}</h1>
         {task.note && (
           <div className="compact-focus__details" tabIndex={0} role="region" aria-labelledby="focus-task-title">
@@ -86,19 +86,19 @@ export function CompactFocusView({
             <Archive size={13.5} strokeWidth={2} />
             {t('归档')}
           </button>
+          <button
+            type="button"
+            className="compact-focus__resize"
+            aria-label={t('调整专注窗口大小')}
+            title={t('调整专注窗口大小')}
+            onPointerDown={startResize}
+            onPointerMove={(event) => resizeFromPointer(event, false)}
+            onPointerUp={(event) => resizeFromPointer(event, true)}
+            onLostPointerCapture={() => { drag.current = null }}
+            onKeyDown={resizeFromKeyboard}
+          />
         </div>
       </article>
-      <button
-        type="button"
-        className="compact-focus__resize"
-        aria-label={t('调整专注窗口大小')}
-        title={t('调整专注窗口大小')}
-        onPointerDown={startResize}
-        onPointerMove={(event) => resizeFromPointer(event, false)}
-        onPointerUp={(event) => resizeFromPointer(event, true)}
-        onLostPointerCapture={() => { drag.current = null }}
-        onKeyDown={resizeFromKeyboard}
-      />
     </>
   )
 }
