@@ -63,6 +63,7 @@ const WIDGET_MAX_HEIGHT = 860
 const SCREEN_MARGIN = 14
 const DEFAULT_EDGE_MARGIN = 30
 const MIN_NORMAL_SIZE = { width: 320, height: 160 }
+const MIN_TASKS_WIDTH = 214
 const DEFAULT_NOTES_HEIGHT = 360
 const DEFAULT_FOCUS_SIZE = { width: 272, height: 180 }
 const MIN_FOCUS_SIZE = { width: 216, height: 124 }
@@ -1087,7 +1088,8 @@ function resizePageWindow(size: WindowSize, animate: boolean, minimumHeight?: nu
   if (!mainWindow || mainWindow.isDestroyed()) return
   const { workArea } = screen.getDisplayMatching(mainWindow.getBounds())
   const minimum = windowPage === 'focus' ? MIN_FOCUS_SIZE : MIN_NORMAL_SIZE
-  const width = Math.min(Math.max(minimum.width, size.width), workArea.width - SCREEN_MARGIN * 2)
+  const minimumWidth = windowPage === 'tasks' ? MIN_TASKS_WIDTH : minimum.width
+  const width = Math.min(Math.max(minimumWidth, size.width), workArea.width - SCREEN_MARGIN * 2)
   const height = Math.min(Math.max(minimumHeight ?? minimum.height, size.height), workArea.height - SCREEN_MARGIN * 2)
   const appliedSize = { width, height }
   applyWindowSize(mainWindow, appliedSize, animate)

@@ -16,8 +16,8 @@ fs.mkdirSync(startupDir, { recursive: true })
 const now = new Date()
 const task = {
   id: 'layout-one-task',
-  title: '只有一项待办时的布局',
-  note: '',
+  title: '只有一项待办时的布局，标题很长时也能在紧凑窗口中展开并阅读完整内容',
+  note: Array.from({ length: 20 }, (_, index) => `第 ${index + 1} 行备注`).join('\n'),
   important: false,
   urgent: false,
   createdAt: new Date(now.getTime() - 60_000).toISOString(),
@@ -148,6 +148,31 @@ try {
     '边缘拖拽区没有覆盖顶部按钮'
   )
 
+  const taskCard = page.locator('.task')
+  const summary = taskCard.locator('.task__summary')
+  const headerOffsets = () => summary.evaluate((element) => {
+    const left = element.getBoundingClientRect().left
+    return ['.priority-mark', '.task__title'].map((selector) =>
+      element.querySelector(selector).getBoundingClientRect().left - left
+    )
+  })
+  const hasBalancedDetail = () => taskCard.evaluate((element) => {
+    const card = element.getBoundingClientRect()
+    return ['.task__note', '.task__meta', '.task__actions'].every((selector) => {
+      const row = element.querySelector(selector).getBoundingClientRect()
+      return Math.abs(row.left - card.left - 13) < 1 && Math.abs(card.right - row.right - 13) < 1
+    })
+  })
+
+  const collapsedHeaderOffsets = await headerOffsets()
+  await summary.click()
+  check(await hasBalancedDetail(), '常规布局的正文、时间和操作区左右各留 13px')
+  check(
+    (await headerOffsets()).every((offset, index) => offset === collapsedHeaderOffsets[index]),
+    '展开待办时保留优先级标记和标题的原有位置'
+  )
+  await summary.click()
+
   await page.locator('.add-button').click()
   await page.locator('.composer').waitFor({ state: 'visible' })
   check(
@@ -155,6 +180,85 @@ try {
       !(await page.locator('.composer__footer').innerText()).includes('Enter 添加'),
     '添加面板不再显示 Enter 添加 提示'
   )
+
+  await page.keyboard.press('Escape')
+  await page.locator('.composer').waitFor({ state: 'hidden' })
+  await page.waitForFunction((height) => innerHeight === height, geometry.innerHeight)
+  await app.evaluate(({ BrowserWindow, screen }) => {
+    const { x, y } = screen.getPrimaryDisplay().workArea
+    BrowserWindow.getAllWindows()[0].setPosition(x + 50, y + 40)
+  })
+  const grip = page.getByRole('button', { name: '调整窗口大小', exact: true })
+  const dateLine = page.locator('.date-line')
+  const gripBounds = await grip.boundingBox()
+  const gripX = gripBounds.x + gripBounds.width / 2
+  const gripY = gripBounds.y + gripBounds.height / 2
+  await page.mouse.move(gripX, gripY)
+  await page.mouse.down()
+  await page.mouse.move(gripX - 220, gripY, { steps: 10 })
+  await page.mouse.up()
+  await page.waitForFunction(() => innerWidth === 214)
+  const compactSize = await page.evaluate(() => [innerWidth, innerHeight])
+  const [tabs, actions] = await Promise.all([
+    page.getByRole('tablist').boundingBox(),
+    page.locator('.topbar__actions').boundingBox()
+  ])
+  check(
+    !(await dateLine.isVisible()) && tabs.x + tabs.width <= actions.x &&
+      Math.abs(tabs.y - actions.y) <= 1 && actions.x + actions.width <= compactSize[0],
+    '拖到待办最小宽度时，标签与三个按钮合为一行且均未超出窗口'
+  )
+
+  const taskTitle = summary.locator('.task__title')
+  check(await taskTitle.evaluate((el) => el.scrollWidth > el.clientWidth), '紧凑布局收起时仅显示一行标题')
+  await summary.click()
+  const detail = page.locator('.task__note')
+  check(await hasBalancedDetail(), '紧凑布局同样使用对称边距')
+  check(await detail.evaluate((el) => el.scrollHeight > el.clientHeight), '紧凑布局的长备注可在原处滚动')
+  const archive = page.getByRole('button', { name: '归档', exact: true })
+  await archive.scrollIntoViewIfNeeded()
+  const [archiveBounds, compactGripBounds, scrolledTabs] = await Promise.all([
+    archive.boundingBox(), grip.boundingBox(), page.getByRole('tablist').boundingBox()
+  ])
+  check(
+    scrolledTabs.y === tabs.y && archiveBounds.y + archiveBounds.height <= compactGripBounds.y,
+    '滚动到任务操作时，顶部标签和缩放手柄保持在原位'
+  )
+  await summary.click()
+
+  const resize = async (tab, width, height) => {
+    await page.evaluate(([tab, width, height]) => {
+      window.fujian.resizeWindowManually(tab, { width, height }, true)
+    }, [tab, width, height])
+  }
+  await page.getByRole('tab', { name: '随记' }).click()
+  await page.waitForFunction(() => innerWidth === 408)
+  await resize('notes', 214, 220)
+  await page.waitForFunction(() => innerWidth === 320 && innerHeight === 220)
+  check(await dateLine.isVisible(), '随记保留常规布局和 320px 最小宽度')
+
+  await page.getByRole('tab', { name: '待办' }).click()
+  await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, compactSize)
+  check(!(await dateLine.isVisible()), '切回待办时恢复之前保存的紧凑尺寸')
+  await resize('tasks', 225, 200)
+  await page.waitForFunction(() => innerWidth === 225)
+  check(!(await dateLine.isVisible()), '待办宽度为 225px 时使用紧凑布局')
+  await resize('tasks', 226, 200)
+  await page.waitForFunction(() => innerWidth === 226)
+  const regularToolbarFits = await page.locator('.main-header').evaluate((header) => {
+    const date = header.querySelector('.date-line')
+    const actions = header.querySelector('.topbar__actions').getBoundingClientRect()
+    const tabs = header.querySelector('.view-switch').getBoundingClientRect()
+    return date.scrollWidth <= date.clientWidth && date.getBoundingClientRect().right <= actions.left &&
+      actions.right <= innerWidth && actions.bottom <= tabs.top
+  })
+  check(await dateLine.isVisible() && regularToolbarFits, '待办宽度为 226px 时恢复常规布局，日期和按钮不重叠')
+  await resize('tasks', 300, 200)
+  await page.waitForFunction(() => innerWidth === 300)
+  check(await dateLine.isVisible(), '旧切换点 300px 现在使用常规布局')
+  await page.getByRole('tab', { name: '随记' }).click()
+  await page.waitForFunction(() => innerWidth === 320 && innerHeight === 220)
+  check(await dateLine.isVisible(), '切回随记时恢复之前保存的常规尺寸')
 
   console.log(`\nRESULT passed=${passed} failed=${failed}`)
   if (failed) console.log('Failures:', failures)

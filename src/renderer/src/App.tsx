@@ -1132,6 +1132,7 @@ export default function App() {
     `app app--${material}`,
     focusedMode && 'app--focus-mode',
     windowControls && 'app--resizable',
+    windowControls && windowPage === 'tasks' && 'app--tasks',
     manualSize && 'app--manual-size'
   ].filter(Boolean).join(' ')
 
@@ -1143,122 +1144,126 @@ export default function App() {
       <span className="window-drag-edge window-drag-edge--right" aria-hidden="true" />
       {view === 'tasks' ? (
         <>
-          <TopBar
-            now={now}
-            platform={appMeta.platform}
-            mainTab={mainTab}
-            alwaysOnTop={settings.alwaysOnTop}
-            composerOpen={Boolean(composer)}
-            onTogglePin={() => void persistSetting({ alwaysOnTop: !settings.alwaysOnTop }, 'alwaysOnTop')}
-            onAdd={openAddComposer}
-            onOpenSettings={openSettings}
-          />
-
-          {warnings.length > 0 && warningsVisible && (
-            <div className="notice-banner" role="status">
-              <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />
-              <span title={warnings.join('\n')}>{warnings.join(' ')}</span>
-              <button
-                type="button"
-                onClick={() => setWarningsVisible(false)}
-                aria-label={t('关闭提示')}
-                title={t('关闭')}
-              >
-                <X size={12.5} strokeWidth={2.2} />
-              </button>
-            </div>
-          )}
-
-          <ViewSwitch value={mainTab} onChange={switchMainTab} />
-
-          {composer && (composer.mode === 'create' || composerTask) && (
-            <Composer
-              key={
-                composer.mode === 'edit'
-                  ? `task-edit-${composer.taskId}`
-                  : `${composer.kind}-create`
-              }
-              mode={composer.mode}
-              kind={composer.kind}
-              {...(composerTask ? { task: composerTask } : {})}
-              onSubmit={submitComposer}
-              onCancel={() => setComposer(null)}
+          <div className="main-header">
+            <TopBar
+              now={now}
+              platform={appMeta.platform}
+              mainTab={mainTab}
+              alwaysOnTop={settings.alwaysOnTop}
+              composerOpen={Boolean(composer)}
+              onTogglePin={() => void persistSetting({ alwaysOnTop: !settings.alwaysOnTop }, 'alwaysOnTop')}
+              onAdd={openAddComposer}
+              onOpenSettings={openSettings}
             />
-          )}
 
-          {mainTab === 'tasks' ? (
-            <>
-              {focusedTask && (
-                <FocusBanner elapsedMs={focusElapsedMs} onExit={exitFocus} />
-              )}
+            {warnings.length > 0 && warningsVisible && (
+              <div className="notice-banner" role="status">
+                <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />
+                <span title={warnings.join('\n')}>{warnings.join(' ')}</span>
+                <button
+                  type="button"
+                  onClick={() => setWarningsVisible(false)}
+                  aria-label={t('关闭提示')}
+                  title={t('关闭')}
+                >
+                  <X size={12.5} strokeWidth={2.2} />
+                </button>
+              </div>
+            )}
 
-              {activeTasks.length === 0 ? (
-                composer ? null : <EmptyState onAdd={openAddComposer} />
-              ) : (
-                <div className={`task-list${focusedMode ? ' task-list--focused' : ''}`} role="list">
-                  {activeTasks.map((task) => (
-                    <TaskItem
-                      key={task.id}
-                      task={task}
-                      expanded={expandedId === task.id}
-                      focused={focusedTask?.id === task.id}
-                      focusMode={focusedMode}
-                      isNew={highlightedId === task.id}
-                      onToggle={() => toggleExpanded(task.id)}
-                      onFocus={() => enterFocus(task.id)}
-                      onExitFocus={exitFocus}
-                      onEdit={() => openEditComposer(task)}
-                      onArchive={() => archiveTask(task.id)}
-                      onContextMenu={(event) => handleContextMenu(event, 'task', task.id)}
+            <ViewSwitch value={mainTab} onChange={switchMainTab} />
+          </div>
+
+          <div className="main-content">
+            {composer && (composer.mode === 'create' || composerTask) && (
+              <Composer
+                key={
+                  composer.mode === 'edit'
+                    ? `task-edit-${composer.taskId}`
+                    : `${composer.kind}-create`
+                }
+                mode={composer.mode}
+                kind={composer.kind}
+                {...(composerTask ? { task: composerTask } : {})}
+                onSubmit={submitComposer}
+                onCancel={() => setComposer(null)}
+              />
+            )}
+
+            {mainTab === 'tasks' ? (
+              <>
+                {focusedTask && (
+                  <FocusBanner elapsedMs={focusElapsedMs} onExit={exitFocus} />
+                )}
+
+                {activeTasks.length === 0 ? (
+                  composer ? null : <EmptyState onAdd={openAddComposer} />
+                ) : (
+                  <div className={`task-list${focusedMode ? ' task-list--focused' : ''}`} role="list">
+                    {activeTasks.map((task) => (
+                      <TaskItem
+                        key={task.id}
+                        task={task}
+                        expanded={expandedId === task.id}
+                        focused={focusedTask?.id === task.id}
+                        focusMode={focusedMode}
+                        isNew={highlightedId === task.id}
+                        onToggle={() => toggleExpanded(task.id)}
+                        onFocus={() => enterFocus(task.id)}
+                        onExitFocus={exitFocus}
+                        onEdit={() => openEditComposer(task)}
+                        onArchive={() => archiveTask(task.id)}
+                        onContextMenu={(event) => handleContextMenu(event, 'task', task.id)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                {activeNotes.length === 0 ? (
+                  composer ? null : (
+                    <EmptyState
+                      onAdd={openAddComposer}
+                      title={t('还没有随记')}
+                      hint={t('把一闪而过的想法留在这里。')}
+                      actionLabel={t('写第一条随记')}
                     />
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              {activeNotes.length === 0 ? (
-                composer ? null : (
-                  <EmptyState
-                    onAdd={openAddComposer}
-                    title={t('还没有随记')}
-                    hint={t('把一闪而过的想法留在这里。')}
-                    actionLabel={t('写第一条随记')}
-                  />
-                )
-              ) : (
-                <div className="task-list note-list" role="list">
-                  {activeNotes.map((note) => (
-                    <NoteItem
-                      key={note.id}
-                      note={note}
-                      expanded={!collapsedNoteIds.has(note.id)}
-                      isNew={highlightedId === note.id}
-                      generating={generatingNoteId === note.id}
-                      editing={noteEdit?.noteId === note.id}
-                      initialEditFocus={
-                        noteEdit?.noteId === note.id ? noteEdit.focus : 'title'
-                      }
-                      {...(noteEdit?.noteId === note.id && noteEdit.caret !== undefined
-                        ? { initialCaret: noteEdit.caret }
-                        : {})}
-                      editingKeywords={editingKeywordsId === note.id}
-                      onToggle={() => toggleNoteExpanded(note.id)}
-                      onStartEdit={(focus, caret) => startNoteEdit(note.id, focus, caret)}
-                      onCancelEdit={cancelNoteEdit}
-                      onSaveEdit={saveNoteEdit}
-                      onGenerate={() => void generateNoteKeywords(note.id)}
-                      onEditKeywords={() => startKeywordEdit(note.id)}
-                      onSaveKeywords={(keywords) => saveNoteKeywords(note.id, keywords)}
-                      onCancelKeywords={cancelKeywordEdit}
-                      onArchive={() => archiveNote(note.id)}
-                      onContextMenu={(event) => handleContextMenu(event, 'note', note.id)}
-                    />
-                  ))}
-                </div>
-              )}
-            </>
-          )}
+                  )
+                ) : (
+                  <div className="task-list note-list" role="list">
+                    {activeNotes.map((note) => (
+                      <NoteItem
+                        key={note.id}
+                        note={note}
+                        expanded={!collapsedNoteIds.has(note.id)}
+                        isNew={highlightedId === note.id}
+                        generating={generatingNoteId === note.id}
+                        editing={noteEdit?.noteId === note.id}
+                        initialEditFocus={
+                          noteEdit?.noteId === note.id ? noteEdit.focus : 'title'
+                        }
+                        {...(noteEdit?.noteId === note.id && noteEdit.caret !== undefined
+                          ? { initialCaret: noteEdit.caret }
+                          : {})}
+                        editingKeywords={editingKeywordsId === note.id}
+                        onToggle={() => toggleNoteExpanded(note.id)}
+                        onStartEdit={(focus, caret) => startNoteEdit(note.id, focus, caret)}
+                        onCancelEdit={cancelNoteEdit}
+                        onSaveEdit={saveNoteEdit}
+                        onGenerate={() => void generateNoteKeywords(note.id)}
+                        onEditKeywords={() => startKeywordEdit(note.id)}
+                        onSaveKeywords={(keywords) => saveNoteKeywords(note.id, keywords)}
+                        onCancelKeywords={cancelKeywordEdit}
+                        onArchive={() => archiveNote(note.id)}
+                        onContextMenu={(event) => handleContextMenu(event, 'note', note.id)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </>
       ) : (
         <SettingsView
