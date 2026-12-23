@@ -58,6 +58,8 @@ interface CloudNoteRow {
 interface StoredSyncState {
   pendingDeletions: string[]
   pendingNoteDeletions?: string[]
+  pendingTaskArchiveChanges?: string[]
+  pendingNoteArchiveChanges?: string[]
   lastSyncedAt: string | null
 }
 
@@ -81,6 +83,52 @@ function parseTimestamp(value: string | null | undefined): number {
   if (!value) return 0
   const parsed = Date.parse(value)
   return Number.isFinite(parsed) ? parsed : 0
+}
+
+function archiveTimeChanged(a: string | null, b: string | null): boolean {
+  return parseTimestamp(a) !== parseTimestamp(b)
+}
+
+function reconcileSyncedItems<T extends Pick<Task, 'id' | 'archivedAt'>>(
+  snapshot: T[],
+  current: T[],
+  canonical: T[],
+  sameItem: (a: T, b: T) => boolean,
+  dirtyIds: Set<string>,
+  pendingArchiveChanges: Set<string>
+): T[] {
+  const snapshotById = new Map(snapshot.map((item) => [item.id, item]))
+  const currentIds = new Set(current.map((item) => item.id))
+  const next = new Map(canonical.map((item) => [item.id, item]))
+
+  for (const item of current) {
+    const previous = snapshotById.get(item.id)
+    const cloud = next.get(item.id)
+    const changedDuringSync = !previous || !sameItem(previous, item)
+
+    if (changedDuringSync) {
+      next.set(item.id, item)
+    } else {
+      dirtyIds.delete(item.id)
+      if (cloud && pendingArchiveChanges.has(item.id) && archiveTimeChanged(cloud.archivedAt, item.archivedAt)) {
+        next.set(item.id, { ...cloud, archivedAt: item.archivedAt })
+      }
+    }
+
+    // The server may have stamped an earlier upload after the local undo.
+    // Keep the archive change pending until the server reflects the current value.
+    if (cloud && !archiveTimeChanged(cloud.archivedAt, item.archivedAt)) {
+      pendingArchiveChanges.delete(item.id)
+    }
+  }
+
+  for (const item of snapshot) {
+    if (!currentIds.has(item.id)) next.delete(item.id)
+  }
+  for (const id of pendingArchiveChanges) {
+    if (!next.has(id)) pendingArchiveChanges.delete(id)
+  }
+  return [...next.values()]
 }
 
 function taskTimestamp(task: Task): number {
@@ -235,10 +283,13 @@ export class AccountService {
   private lastSyncedAt: string | null = null
   private pendingDeletions = new Set<string>()
   private dirtyIds = new Set<string>()
+  private pendingTaskArchiveChanges = new Set<string>()
   private pendingNoteDeletions = new Set<string>()
   private dirtyNoteIds = new Set<string>()
+  private pendingNoteArchiveChanges = new Set<string>()
   private syncTimer: NodeJS.Timeout | null = null
   private syncPromise: Promise<AccountActionResult> | null = null
+  private syncAfterLocalSave = false
   private authSubscription: { unsubscribe: () => void } | null = null
   private disposed = false
 
@@ -315,15 +366,22 @@ export class AccountService {
     const nextIds = new Set(next.map((task) => task.id))
 
     for (const task of previous) {
-      if (!nextIds.has(task.id)) this.pendingDeletions.add(task.id)
+      if (!nextIds.has(task.id)) {
+        this.pendingDeletions.add(task.id)
+        this.dirtyIds.delete(task.id)
+        this.pendingTaskArchiveChanges.delete(task.id)
+      }
     }
     for (const task of next) {
       const old = previousMap.get(task.id)
       if (!old || !sameTask(old, task)) this.dirtyIds.add(task.id)
+      if (old && archiveTimeChanged(old.archivedAt, task.archivedAt)) {
+        this.pendingTaskArchiveChanges.add(task.id)
+      }
     }
 
     this.persistSyncState()
-    if (this.user) this.scheduleSync(900)
+    this.scheduleLocalSync()
   }
 
   notesLocalSave(previous: Note[], next: Note[]): void {
@@ -331,15 +389,27 @@ export class AccountService {
     const nextIds = new Set(next.map((note) => note.id))
 
     for (const note of previous) {
-      if (!nextIds.has(note.id)) this.pendingNoteDeletions.add(note.id)
+      if (!nextIds.has(note.id)) {
+        this.pendingNoteDeletions.add(note.id)
+        this.dirtyNoteIds.delete(note.id)
+        this.pendingNoteArchiveChanges.delete(note.id)
+      }
     }
     for (const note of next) {
       const old = previousMap.get(note.id)
       if (!old || !sameNote(old, note)) this.dirtyNoteIds.add(note.id)
+      if (old && archiveTimeChanged(old.archivedAt, note.archivedAt)) {
+        this.pendingNoteArchiveChanges.add(note.id)
+      }
     }
 
     this.persistSyncState()
-    if (this.user) this.scheduleSync(900)
+    this.scheduleLocalSync()
+  }
+
+  private scheduleLocalSync(): void {
+    if (this.syncPromise) this.syncAfterLocalSave = true
+    else this.scheduleSync(900)
   }
 
   scheduleSync(delay = 1200): void {
@@ -409,6 +479,10 @@ export class AccountService {
 
     this.syncPromise = this.doSync().finally(() => {
       this.syncPromise = null
+      if (this.syncAfterLocalSave) {
+        this.syncAfterLocalSave = false
+        this.scheduleSync(0)
+      }
     })
     return this.syncPromise
   }
@@ -438,9 +512,10 @@ export class AccountService {
           merged.set(cloudTask.id, cloudTask)
           continue
         }
-        if (parseTimestamp(cloudTask.updatedAt) > taskTimestamp(localTask)) {
-          merged.set(cloudTask.id, cloudTask)
-        }
+        const latest = parseTimestamp(cloudTask.updatedAt) > taskTimestamp(localTask) ? cloudTask : localTask
+        merged.set(cloudTask.id, this.pendingTaskArchiveChanges.has(cloudTask.id)
+          ? { ...latest, archivedAt: localTask.archivedAt }
+          : latest)
       }
 
       const uploads: Task[] = []
@@ -452,7 +527,9 @@ export class AccountService {
         const dirtyAtSameTime =
           this.dirtyIds.has(task.id) &&
           taskTimestamp(task) >= parseTimestamp(cloudTask?.updatedAt)
-        if (!cloudTask || localIsNewer || dirtyAtSameTime) uploads.push(task)
+        if (!cloudTask || localIsNewer || dirtyAtSameTime || archiveTimeChanged(cloudTask.archivedAt, task.archivedAt)) {
+          uploads.push(task)
+        }
       }
 
       if (this.pendingDeletions.size > 0) {
@@ -471,17 +548,19 @@ export class AccountService {
           .from('tasks')
           .upsert(uploads.map(toRow), { onConflict: 'id' })
         if (error) throw new Error(this.dataError(error.message))
-        for (const task of uploads) this.dirtyIds.delete(task.id)
       }
 
       const canonical = (await this.fetchCloudRows())
         .filter((row) => !row.deleted_at)
         .map(fromRow)
-      const next = canonical.map((task) => ({ ...task }))
+      const current = this.options.getTasks()
+      const next = reconcileSyncedItems(
+        local, current, canonical, sameTask, this.dirtyIds, this.pendingTaskArchiveChanges
+      )
       const changed =
-        next.length !== local.length ||
+        next.length !== current.length ||
         next.some((task) => {
-          const existing = local.find((item) => item.id === task.id)
+          const existing = current.find((item) => item.id === task.id)
           return !existing || !sameTask(existing, task)
         })
 
@@ -489,8 +568,6 @@ export class AccountService {
 
       await this.syncNotesInternal()
 
-      this.dirtyIds.clear()
-      this.dirtyNoteIds.clear()
       this.lastSyncedAt = new Date().toISOString()
       this.setSyncState('idle')
       this.persistSyncState()
@@ -498,6 +575,7 @@ export class AccountService {
     } catch (error) {
       const message = messageOf(error)
       this.setSyncState('error', this.dataError(message))
+      this.persistSyncState()
       return { ok: false, error: this.dataError(message) }
     }
   }
@@ -525,9 +603,10 @@ export class AccountService {
         merged.set(cloudNote.id, cloudNote)
         continue
       }
-      if (parseTimestamp(cloudNote.updatedAt) > noteTimestamp(localNote)) {
-        merged.set(cloudNote.id, cloudNote)
-      }
+      const latest = parseTimestamp(cloudNote.updatedAt) > noteTimestamp(localNote) ? cloudNote : localNote
+      merged.set(cloudNote.id, this.pendingNoteArchiveChanges.has(cloudNote.id)
+        ? { ...latest, archivedAt: localNote.archivedAt }
+        : latest)
     }
 
     const uploads: Note[] = []
@@ -539,7 +618,9 @@ export class AccountService {
       const dirtyAtSameTime =
         this.dirtyNoteIds.has(note.id) &&
         noteTimestamp(note) >= parseTimestamp(cloudNote?.updatedAt)
-      if (!cloudNote || localIsNewer || dirtyAtSameTime) uploads.push(note)
+      if (!cloudNote || localIsNewer || dirtyAtSameTime || archiveTimeChanged(cloudNote.archivedAt, note.archivedAt)) {
+        uploads.push(note)
+      }
     }
 
     if (this.pendingNoteDeletions.size > 0) {
@@ -558,17 +639,19 @@ export class AccountService {
         .from('notes')
         .upsert(uploads.map(toNoteRow), { onConflict: 'id' })
       if (error) throw new Error(this.dataError(error.message))
-      for (const note of uploads) this.dirtyNoteIds.delete(note.id)
     }
 
     const canonical = (await this.fetchCloudNoteRows())
       .filter((row) => !row.deleted_at)
       .map(fromNoteRow)
-    const next = canonical.map((note) => ({ ...note }))
+    const current = this.options.getNotes()
+    const next = reconcileSyncedItems(
+      local, current, canonical, sameNote, this.dirtyNoteIds, this.pendingNoteArchiveChanges
+    )
     const changed =
-      next.length !== local.length ||
+      next.length !== current.length ||
       next.some((note) => {
-        const existing = local.find((item) => item.id === note.id)
+        const existing = current.find((item) => item.id === note.id)
         return !existing || !sameNote(existing, note)
       })
 
@@ -653,6 +736,16 @@ export class AccountService {
           state.pendingNoteDeletions.filter((id): id is string => typeof id === 'string')
         )
       }
+      if (Array.isArray(state.pendingTaskArchiveChanges)) {
+        this.pendingTaskArchiveChanges = new Set(
+          state.pendingTaskArchiveChanges.filter((id): id is string => typeof id === 'string')
+        )
+      }
+      if (Array.isArray(state.pendingNoteArchiveChanges)) {
+        this.pendingNoteArchiveChanges = new Set(
+          state.pendingNoteArchiveChanges.filter((id): id is string => typeof id === 'string')
+        )
+      }
       if (typeof state.lastSyncedAt === 'string') this.lastSyncedAt = state.lastSyncedAt
     } catch {
       // A corrupt sync-aid file must not block the app.
@@ -665,6 +758,8 @@ export class AccountService {
       const value: StoredSyncState = {
         pendingDeletions: [...this.pendingDeletions],
         pendingNoteDeletions: [...this.pendingNoteDeletions],
+        pendingTaskArchiveChanges: [...this.pendingTaskArchiveChanges],
+        pendingNoteArchiveChanges: [...this.pendingNoteArchiveChanges],
         lastSyncedAt: this.lastSyncedAt
       }
       const tmp = `${this.syncStatePath}.tmp`
