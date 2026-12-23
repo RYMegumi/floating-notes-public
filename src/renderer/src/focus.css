@@ -19,16 +19,20 @@
 }
 
 .app--compact-focus {
+  /* At 124px keep one full note line. Grow the seven vertical insets
+     together, leaving the rest of the height for the scrollable details. */
+  --focus-space: clamp(0px, (100dvh - 124px) / 8, 3px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 6px;
+  gap: calc(3px + var(--focus-space));
   height: 100dvh;
-  padding: 8px;
+  padding: calc(5px + var(--focus-space)) 8px 8px;
 }
 
 .app--compact-focus .focus-banner {
+  min-height: 24px;
   margin: 0;
-  padding: 3px 5px 3px 9px;
+  padding: var(--focus-space) 5px var(--focus-space) 9px;
   background: var(--surface-hover);
   -webkit-app-region: drag;
 }
@@ -37,7 +41,7 @@
   color: var(--text-2);
 }
 
-.app--compact-focus .pin-button {
+:root .app--compact-focus .pin-button {
   width: 24px;
   height: 24px;
   margin-left: auto;
@@ -60,7 +64,7 @@
 
 .compact-focus__card > .task__title {
   margin: 0;
-  padding-top: 7px;
+  padding-top: calc(4px + var(--focus-space));
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -68,7 +72,7 @@
 
 .compact-focus__details {
   margin-bottom: 8px;
-  padding: 5px 4px 0 0;
+  padding: calc(2px + var(--focus-space)) 4px 0 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -88,10 +92,10 @@
   overflow: visible;
 }
 
-.compact-focus__actions {
+:root .app--compact-focus .compact-focus__actions {
   grid-row: 3;
   gap: 8px;
-  min-height: 32px;
+  min-height: calc(29px + var(--focus-space));
   margin: 0;
   padding: 0;
 }

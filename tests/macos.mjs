@@ -386,6 +386,15 @@ try {
     smallFooter.y - (smallDetails.y + smallDetails.height) >= 8,
     '最小尺寸下备注和分隔线之间仍保留留白'
   )
+  check(
+    await details.evaluate((element) => {
+      const note = element.querySelector('.task__note')
+      const lineHeight = parseFloat(getComputedStyle(note).lineHeight)
+      const firstLineTop = note.getBoundingClientRect().top + element.scrollTop
+      return element.getBoundingClientRect().bottom - firstLineTop >= lineHeight
+    }),
+    '最小尺寸下备注区至少能显示一整行文字'
+  )
   await page.keyboard.press('Escape')
   await compact.waitFor({ state: 'hidden', timeout: 5000 })
   await pin.waitFor()
