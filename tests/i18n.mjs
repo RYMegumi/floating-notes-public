@@ -95,6 +95,10 @@ try {
   await page.getByRole('button', { name: 'Settings & archive', exact: true }).click()
   await page.locator('.settings-view').waitFor({ state: 'visible' })
   check((await page.getByRole('heading', { name: 'Settings', exact: true }).count()) === 1, 'Settings heading')
+  check(
+    await page.getByRole('switch', { name: 'Show icon in menu bar' }).count() === (process.platform === 'darwin' ? 1 : 0),
+    'Menu bar preference is available only on macOS'
+  )
   for (const heading of ['Account', 'Appearance', 'Language', 'Window', 'Archive', 'Data']) {
     check(
       (await page.getByRole('heading', { name: heading, exact: true }).count()) === 1,

@@ -305,6 +305,7 @@ async function openPreview(theme) {
       theme,
       alwaysOnTop: false,
       launchAtLogin: false,
+      showMenuBarIcon: true,
       windowPosition: null
     },
     theme: {

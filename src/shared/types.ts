@@ -48,6 +48,7 @@ export interface AppSettings {
   language: LanguagePreference
   alwaysOnTop: boolean
   launchAtLogin: boolean
+  showMenuBarIcon: boolean
   windowPosition: WindowPosition | null
   windowSizes?: Partial<Record<WindowTab, WindowSize>>
   notesAutoHeight?: number

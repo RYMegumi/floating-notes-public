@@ -7,6 +7,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  PanelTop,
   Pin,
   Power,
   RefreshCw,
@@ -46,6 +47,7 @@ interface SettingsViewProps {
   onLanguageChange: (language: LanguagePreference) => void
   onToggleAlwaysOnTop: () => void
   onToggleAutoStart: () => void
+  onToggleMenuBarIcon?: () => void
   onRestore: (task: Task) => void
   onRestoreNote: (note: Note) => void
   onRequestDelete: (task: Task) => void
@@ -118,6 +120,7 @@ export function SettingsView({
   onLanguageChange,
   onToggleAlwaysOnTop,
   onToggleAutoStart,
+  onToggleMenuBarIcon,
   onRestore,
   onRestoreNote,
   onRequestDelete,
@@ -632,6 +635,25 @@ export function SettingsView({
               onClick={onToggleAutoStart}
             />
           </div>
+          {onToggleMenuBarIcon && (
+            <div className="setting-row">
+              <div className="setting-row__icon" aria-hidden="true">
+                <PanelTop size={15.5} strokeWidth={2} />
+              </div>
+              <div className="setting-row__text">
+                <span className="setting-row__title">{t('在菜单栏显示图标')}</span>
+                {!settings.showMenuBarIcon && (
+                  <span className="setting-row__hint">{t('关闭窗口后，可用聚焦搜索「浮笺」重新打开。')}</span>
+                )}
+              </div>
+              <SettingSwitch
+                checked={settings.showMenuBarIcon}
+                disabled={settingsBusy}
+                label={t('在菜单栏显示图标')}
+                onClick={onToggleMenuBarIcon}
+              />
+            </div>
+          )}
         </section>
 
         <section className="settings-section">

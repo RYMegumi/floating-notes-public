@@ -204,6 +204,22 @@ try {
   })
   await page.locator('.settings-view').waitFor({ state: 'visible', timeout: 5000 })
   check(true, '菜单「设置与归档」可以打开设置页')
+  const menuIcon = page.getByRole('switch', { name: '在菜单栏显示图标' })
+  const savedIconPreference = () =>
+    JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).showMenuBarIcon
+  check(await menuIcon.isChecked(), '旧设置默认显示菜单栏图标')
+  await menuIcon.click()
+  await page.locator('.setting-row__hint').waitFor()
+  check(!await menuIcon.isChecked() && savedIconPreference() === false, '隐藏图标后保存偏好并提示如何重新打开窗口')
+  const canReopen = await app.evaluate(({ app, BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0]
+    window.close()
+    return !window.isDestroyed() && !window.isVisible() && !app.dock.isVisible()
+  })
+  check(canReopen, '隐藏图标后关闭窗口保留实例，Dock 继续隐藏')
+  await menuIcon.click()
+  await page.locator('.setting-row__hint').waitFor({ state: 'hidden' })
+  check(await menuIcon.isChecked() && savedIconPreference() === true, '恢复菜单栏图标后保存偏好')
   check(
     (await page.evaluate(() => document.documentElement.dataset.platform)) === 'darwin',
     '渲染层识别 macOS 平台样式'
@@ -454,22 +470,28 @@ try {
     return {
       color,
       backgroundColor,
+      gripOpacity: parseFloat(getComputedStyle(element.querySelector('svg')).opacity),
       hovered: element.matches(':hover'),
       right: innerWidth - bounds.right,
       bottom: innerHeight - bounds.bottom
     }
   })
+  await page.mouse.move(30, 30)
   const idleGrip = await gripAppearance()
   await normalGrip.hover()
+  await normalGrip.locator('svg').evaluate(async (icon) => {
+    await Promise.allSettled(icon.getAnimations().map((animation) => animation.finished))
+  })
   const hoveredGrip = await gripAppearance()
   check(
-    hoveredGrip.hovered && hoveredGrip.color === idleGrip.color &&
+    hoveredGrip.hovered && hoveredGrip.gripOpacity > idleGrip.gripOpacity &&
+      hoveredGrip.color === idleGrip.color &&
       hoveredGrip.backgroundColor === idleGrip.backgroundColor,
-    '随记页缩放手柄悬停时保持原有颜色和背景'
+    '缩放手柄悬停时仅突出圆弧，保持透明背景'
   )
   check(
-    hoveredGrip.right === 6 && hoveredGrip.bottom === 6,
-    '普通窗口的缩放手柄与右边和底边等距'
+    hoveredGrip.right === 0 && hoveredGrip.bottom === 0,
+    '普通窗口的缩放热区延伸到右边和底边'
   )
   await page.getByRole('tab', { name: '待办' }).click()
   await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, manualSize)
@@ -485,6 +507,14 @@ try {
   await page.waitForFunction((height) => innerHeight === height + 12, notesSize[1])
   notesSize[1] += 12
   const gripBeforeScroll = await normalGrip.boundingBox()
+  check(
+    await normalGrip.evaluate((grip) => {
+      const y = innerHeight - 12
+      return document.elementFromPoint(innerWidth - 12, y) === grip &&
+        document.elementFromPoint(innerWidth - 19, y) !== grip
+    }),
+    '设置页的缩放热区只占右边距，不遮挡开关'
+  )
   await page.mouse.move(notesSize[0] / 2, notesSize[1] / 2)
   await page.mouse.wheel(0, 450)
   await page.waitForFunction(() => document.scrollingElement.scrollTop > 0)

@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   language: 'system',
   alwaysOnTop: false,
   launchAtLogin: false,
+  showMenuBarIcon: true,
   windowPosition: null
 }
 
@@ -156,6 +157,9 @@ export function sanitizeSettings(value: unknown): AppSettings {
       typeof source.launchAtLogin === 'boolean'
         ? source.launchAtLogin
         : DEFAULT_SETTINGS.launchAtLogin,
+    showMenuBarIcon: typeof source.showMenuBarIcon === 'boolean'
+      ? source.showMenuBarIcon
+      : DEFAULT_SETTINGS.showMenuBarIcon,
     windowPosition: cleanWindowPosition(source.windowPosition),
     windowSizes: {
       ...(tasksSize ? { tasks: tasksSize } : {}),

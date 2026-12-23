@@ -138,8 +138,7 @@ async function startApp(): Promise<void> {
       applicationVersion: app.getVersion(),
       copyright: 'Copyright © 2026 Fujian'
     })
-    // The Windows build deliberately stays out of the taskbar. The Dock is
-    // macOS' equivalent, so the widget lives in the menu bar instead.
+    // The optional menu bar icon is independent of Dock visibility.
     app.dock?.hide()
   }
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
@@ -211,7 +210,13 @@ async function startApp(): Promise<void> {
 
   registerIpc()
   createMainWindow()
-  if (!hiddenTestMode) createTray()
+  if (process.platform !== 'darwin' || settings.showMenuBarIcon) {
+    const error = createTray()
+    if (error) {
+      addWarning(error)
+      fallBackToDock()
+    }
+  }
 
   nativeTheme.on('updated', () => {
     broadcastTheme()
@@ -396,7 +401,8 @@ function createMainWindow(): void {
   window.on('move', schedulePositionSave)
   window.on('close', (event) => {
     if (quitting) return
-    if (tray) {
+    // A hidden menu bar item still allows reopening via Spotlight or Finder.
+    if (tray || (process.platform === 'darwin' && !settings.showMenuBarIcon)) {
       event.preventDefault()
       window.hide()
       return
@@ -470,18 +476,24 @@ function fallBackToDock(): void {
   void app.dock?.show()
 }
 
-function createTray(): void {
+function destroyTray(): void {
+  tray?.destroy()
+  tray = null
+  trayMenu = null
+}
+
+function createTray(): string | undefined {
+  if (hiddenTestMode || tray) return
   const trayIconPath = resourcePath(
     process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png'
   )
-  if (!existsSync(trayIconPath)) {
-    addWarning(t('托盘图标缺失，关闭窗口后将直接退出应用。'))
-    fallBackToDock()
-    return
-  }
-
   try {
     const trayImage = nativeImage.createFromPath(trayIconPath)
+    if (trayImage.isEmpty()) {
+      return process.platform === 'darwin'
+        ? t('无法加载浮笺的菜单栏图标。')
+        : t('托盘图标缺失，关闭窗口后将直接退出应用。')
+    }
     if (process.platform === 'darwin') {
       trayImage.setTemplateImage(true)
     }
@@ -498,9 +510,8 @@ function createTray(): void {
     }
     refreshTrayMenu()
   } catch (error) {
-    addWarning(t('系统托盘创建失败：{message}', { message: messageOf(error) }))
-    tray = null
-    fallBackToDock()
+    destroyTray()
+    return t('系统托盘创建失败：{message}', { message: messageOf(error) })
   }
 }
 
@@ -959,6 +970,17 @@ function updateSettings(patch: Record<string, unknown>, source: SettingsChangedP
   }
 
   let error: string | undefined
+  if (process.platform === 'darwin' && typeof patch.showMenuBarIcon === 'boolean') {
+    if (patch.showMenuBarIcon) {
+      error = createTray()
+    } else {
+      destroyTray()
+    }
+    if (!error) {
+      next.showMenuBarIcon = patch.showMenuBarIcon
+      if (app.dock?.isVisible()) app.dock.hide()
+    }
+  }
   if (typeof patch.launchAtLogin === 'boolean') {
     if (autoStartSupported()) {
       const applied = applyAutoStart(
@@ -1319,9 +1341,7 @@ app.on('before-quit', () => {
     positionSaveTimer = null
   }
   persistWindowPosition()
-  tray?.destroy()
-  tray = null
-  trayMenu = null
+  destroyTray()
 })
 
 app.on('window-all-closed', () => {

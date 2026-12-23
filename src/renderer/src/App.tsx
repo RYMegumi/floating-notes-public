@@ -36,6 +36,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   language: 'system',
   alwaysOnTop: false,
   launchAtLogin: false,
+  showMenuBarIcon: true,
   windowPosition: null
 }
 
@@ -56,7 +57,7 @@ interface NoteEditState {
   caret?: number
 }
 type AppView = 'tasks' | 'settings'
-type PendingSetting = 'theme' | 'language' | 'alwaysOnTop' | 'launchAtLogin' | null
+type PendingSetting = 'theme' | 'language' | 'alwaysOnTop' | 'launchAtLogin' | 'showMenuBarIcon' | null
 type DeleteTarget = { kind: 'task'; task: Task } | { kind: 'note'; note: Note }
 
 interface ContextMenuState {
@@ -1297,6 +1298,11 @@ export default function App() {
           }
           onToggleAutoStart={() =>
             void persistSetting({ launchAtLogin: !autoStartEnabled }, 'launchAtLogin')
+          }
+          onToggleMenuBarIcon={
+            platform === 'darwin'
+              ? () => void persistSetting({ showMenuBarIcon: !settings.showMenuBarIcon }, 'showMenuBarIcon')
+              : undefined
           }
           onRestore={(task) => restoreTask(task.id)}
           onRestoreNote={(note) => restoreNote(note.id)}
