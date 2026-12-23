@@ -127,6 +127,56 @@ try {
   check(!native.visible && !native.focused, '测试模式窗口隐藏且不抢焦点')
   check(native.dockVisible === false, 'Dock 图标已隐藏，应用作为菜单栏挂件运行')
 
+  // Exercise the native event handlers without stealing focus from the user.
+  const setWindowFocus = async (focused) => {
+    await app.evaluate(({ BrowserWindow }, active) => {
+      BrowserWindow.getAllWindows()[0].emit(active ? 'focus' : 'blur')
+    }, focused)
+    await page.waitForFunction((active) =>
+      document.documentElement.hasAttribute('data-window-inactive') === !active, focused)
+    await page.evaluate(async () => {
+      const root = document.documentElement
+      await Promise.allSettled(root.getAnimations().map((animation) => animation.finished))
+    })
+  }
+  const appearance = () => page.locator('.app').evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      text: style.color,
+      noTextShadow: [element, ...element.querySelectorAll('.task__summary, .task__note, .task__time, button')]
+        .every((node) => getComputedStyle(node).textShadow === 'none'),
+      tint: style.backgroundImage,
+      tintAlpha: ['--surface-top', '--surface-bottom'].map((property) => {
+        const color = style.getPropertyValue(property)
+        return Number(color.match(/, ([.\d]+)\)$/)?.[1] ?? 1)
+      }),
+      accent: style.getPropertyValue('--accent'),
+      theme: document.documentElement.dataset.theme
+    }
+  })
+  const inactive = await appearance()
+  check(
+    await page.locator('html[data-window-inactive]').count() === 1 &&
+      inactive.text.startsWith('rgba(255, 255, 255,') && inactive.tint.includes('gradient'),
+    '深色主题未激活启动时显示浅色文字和玻璃底色'
+  )
+  await setWindowFocus(true)
+  const checkFocusCycle = async (label) => {
+    const active = await appearance()
+    await setWindowFocus(false)
+    const blurred = await appearance()
+    check(active.noTextShadow && blurred.noTextShadow, `${label}聚焦和失焦时文字均无辉光`)
+    check(
+      active.theme === blurred.theme &&
+        blurred.text.startsWith(active.theme === 'dark' ? 'rgba(255, 255, 255,' : 'rgba(16, 21, 30,') &&
+        blurred.tintAlpha.every((alpha, i) => alpha < 0.2 && alpha < active.tintAlpha[i]) &&
+        blurred.tint !== active.tint && blurred.accent !== active.accent,
+      `${label}失焦时减淡玻璃底色，保留当前主题的文字明暗`
+    )
+    await setWindowFocus(true)
+    check(JSON.stringify(await appearance()) === JSON.stringify(active), `${label}激活后恢复原主题与强调色`)
+  }
+
   const appMenu = native.menu?.find((item) => item.label === '浮笺')
   const fileMenu = native.menu?.find((item) => item.label === '文件')
   const settingsItem = appMenu?.items.find((item) => item.label?.startsWith('设置'))
@@ -174,24 +224,41 @@ try {
   const toast = page.locator('.toast').filter({
     has: page.getByRole('button', { name: '撤销', exact: true })
   })
-  const themes = [
-    { label: '深色', background: 'rgba(36, 43, 54, 0.9)', foreground: 'rgb(244, 247, 251)' },
-    { label: '浅色', background: 'rgba(246, 249, 253, 0.94)', foreground: 'rgb(23, 27, 35)' }
-  ]
-  for (const { label, background, foreground } of themes) {
+  const undoToast = page.locator('.toast').filter({
+    has: page.getByText('已撤销归档', { exact: true })
+  })
+  const matchesWindowSurface = (element) => {
+    const app = document.querySelector('.app')
+    const surface = getComputedStyle(app)
+    const toast = getComputedStyle(element)
+    return (
+      toast.backgroundColor === surface.backgroundColor &&
+      toast.backgroundImage === surface.backgroundImage &&
+      toast.backgroundImage !== 'none' &&
+      getComputedStyle(element, '::before').backgroundImage === getComputedStyle(app, '::before').backgroundImage &&
+      toast.color === surface.color &&
+      toast.backdropFilter.startsWith('blur(') && !toast.backdropFilter.includes('saturate')
+    )
+  }
+  for (const label of ['深色', '浅色']) {
     await page.getByRole('button', { name: label, exact: true }).click()
     await page.getByRole('button', { name: '返回任务列表' }).click()
+    await task.waitFor()
+    await page.waitForFunction((theme) =>
+      document.documentElement.dataset.theme === theme && !document.documentElement.getAnimations().length,
+      label === '深色' ? 'dark' : 'light')
+    await checkFocusCycle(label)
     await task.click({ button: 'right', timeout: 5000 })
     await page.getByRole('menuitem', { name: /归档/ }).click()
-    const colors = await toast.evaluate((element) => {
-      const style = getComputedStyle(element)
-      return { background: style.backgroundColor, foreground: style.color }
-    })
     check(
-      colors.background === background && colors.foreground === foreground,
-      `归档提醒使用${label}主题背景和文字颜色（${colors.background} / ${colors.foreground}）`
+      await toast.evaluate(matchesWindowSurface),
+      `归档提醒与${label}主界面共用底色、渐变、高光和文字颜色`
     )
     await toast.getByRole('button', { name: '撤销', exact: true }).click()
+    check(
+      await undoToast.evaluate(matchesWindowSurface),
+      `撤销归档提醒与${label}主界面共用同一套材质`
+    )
     await task.waitFor({ state: 'visible', timeout: 5000 })
     await page.getByRole('button', { name: '设置与归档' }).click()
   }
@@ -237,6 +304,8 @@ try {
   )
   await unpin.waitFor()
   check(await isPinned(), '进入专注时自动开启窗口置顶')
+  await checkFocusCycle('置顶专注窗口')
+  check(await isPinned(), '切换窗口焦点后仍然置顶')
   const pinPreference = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).alwaysOnTop
   check(pinPreference === false, '自动置顶只在当前专注期间生效')
   await unpin.click()

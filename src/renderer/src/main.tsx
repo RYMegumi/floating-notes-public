@@ -9,6 +9,12 @@ document.documentElement.dataset.platform = navigator.userAgent.includes('Macint
   ? 'darwin'
   : 'win32'
 
+if (document.documentElement.dataset.platform === 'darwin') {
+  window.fujian.onWindowFocusChanged((focused) => {
+    document.documentElement.toggleAttribute('data-window-inactive', !focused)
+  })
+}
+
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing #root element')
 

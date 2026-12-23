@@ -9,8 +9,8 @@
 
   /* Light theme: a deeper, quieter azure carries the fill; neutrals are
      cooled toward the same hue so the glass does not read warm beside it. */
-  --accent: #2b64d4;
-  --on-accent: #ffffff;
+  --accent: var(--system-accent, #2b64d4);
+  --on-accent: var(--system-on-accent, #ffffff);
   --important: #5f7089;
   --urgent: var(--accent);
   --success: var(--accent);
@@ -42,8 +42,8 @@
   /* Dark theme lifts the accent instead of darkening it: the lighter azure
      reads clearly on dark glass and the deep navy glyph keeps the fill
      readable. Important is a cool neutral, not a second accent. */
-  --accent: #6ea8fe;
-  --on-accent: #0a1424;
+  --accent: var(--system-accent, #6ea8fe);
+  --on-accent: var(--system-on-accent, #0a1424);
   --important: #a8b4c8;
   --urgent: var(--accent);
   --success: var(--accent);
@@ -169,6 +169,15 @@ textarea:focus-visible {
   width: 100%;
   padding: 16px 16px 12px;
   overflow: hidden;
+  font-size: 13px;
+  font-family: var(--font-ui);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The toast portal and the app share the window's native backing material. */
+.app,
+.toast.toast--archive {
   background:
     radial-gradient(
       100% 62% at 100% 0%,
@@ -177,13 +186,10 @@ textarea:focus-visible {
     ),
     linear-gradient(168deg, var(--surface-top), var(--surface-bottom));
   color: var(--text);
-  font-size: 13px;
-  font-family: var(--font-ui);
-  user-select: none;
-  -webkit-font-smoothing: antialiased;
 }
 
-.app::before {
+.app::before,
+.toast--archive::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -303,6 +309,12 @@ textarea:focus-visible {
 
 :root[data-material="solid"] .app {
   border-radius: 21px;
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.28),
+    0 3px 10px rgba(0, 0, 0, 0.12);
+}
+
+:root[data-material="solid"] :is(.app, .toast--archive) {
   background:
     radial-gradient(
       100% 62% at 100% 0%,
@@ -310,9 +322,6 @@ textarea:focus-visible {
       transparent 58%
     ),
     linear-gradient(160deg, var(--fallback-top), var(--fallback-bottom));
-  box-shadow:
-    0 20px 48px rgba(0, 0, 0, 0.28),
-    0 3px 10px rgba(0, 0, 0, 0.12);
 }
 
 /* ─── Top bar ───────────────────────────────────────────────────────────── */
@@ -2365,7 +2374,7 @@ textarea:focus-visible {
   --fallback-bottom: #0e1117;
 }
 
-:root[data-platform="darwin"] .app--vibrancy {
+:root[data-platform="darwin"][data-material="vibrancy"] :is(.app, .toast--archive) {
   background:
     radial-gradient(
       96% 60% at 100% 0%,
@@ -2375,7 +2384,7 @@ textarea:focus-visible {
     linear-gradient(168deg, var(--surface-top), var(--surface-bottom));
 }
 
-:root[data-platform="darwin"] .app--vibrancy::before {
+:root[data-platform="darwin"][data-material="vibrancy"] :is(.app, .toast--archive)::before {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 24%),
     radial-gradient(
@@ -2383,6 +2392,64 @@ textarea:focus-visible {
       color-mix(in srgb, var(--accent) 3%, transparent),
       transparent 52%
     );
+}
+
+/* Keep the native glass visible as the window moves in and out of focus.
+   Only interpolate its tint and foreground, never the whole window opacity. */
+@property --surface-top {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --surface-bottom {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+:root[data-platform="darwin"] {
+  transition: --surface-top 180ms ease, --surface-bottom 180ms ease;
+}
+
+:root[data-platform="darwin"] :is(.app, .task__summary, .task__note, .weekday, .focus-banner__timer) {
+  transition: color 160ms ease;
+}
+
+/* Let Clear glass pick up the desktop. Use the selected theme for the ink
+   and keep only a light wash behind it, including on older vibrancy windows. */
+:root[data-platform="darwin"][data-window-inactive] {
+  --surface-top: rgba(255, 255, 255, 0.06);
+  --surface-bottom: rgba(246, 249, 255, 0.12);
+  --surface-soft: rgba(255, 255, 255, 0.09);
+  --surface-strong: rgba(255, 255, 255, 0.22);
+  --text: rgba(16, 21, 30, 0.93);
+  --text-2: rgba(16, 21, 30, 0.74);
+  --text-3: rgba(16, 21, 30, 0.56);
+  --accent: color-mix(in srgb, var(--system-accent, #2b64d4) 32%, var(--text));
+  --on-accent: white;
+  --important: var(--text-2);
+
+  &[data-theme="dark"] {
+    --surface-top: rgba(14, 19, 28, 0.11);
+    --surface-bottom: rgba(9, 13, 19, 0.17);
+    --surface-soft: rgba(255, 255, 255, 0.045);
+    --surface-strong: rgba(255, 255, 255, 0.12);
+    --text: rgba(255, 255, 255, 0.96);
+    --text-2: rgba(255, 255, 255, 0.8);
+    --text-3: rgba(255, 255, 255, 0.62);
+    --on-accent: #161c25;
+  }
+
+  .add-button {
+    color: var(--text);
+    background: var(--surface-soft);
+    box-shadow: inset 0 0 0 0.5px var(--inset-strong);
+  }
+
+  .focus-banner__pulse {
+    animation: none;
+  }
 }
 
 /* Top bar */
@@ -2644,6 +2711,59 @@ textarea:focus-visible {
   pointer-events: none;
   border-radius: 22px;
   box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+}
+
+/* Blur list text under the toast without changing the window's saturation. */
+:root .toast.toast--archive {
+  --archive-toast-accent: color-mix(in srgb, var(--accent) 80%, var(--text));
+  inline-size: max-content;
+  gap: 8px;
+  padding: 6px 7px;
+  border-radius: 12px;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 10px 22px -12px rgba(8, 16, 28, 0.25),
+    inset 0 0 0 1px var(--divider);
+
+  &::before {
+    z-index: -1;
+    border-radius: inherit;
+  }
+
+  .toast__icon {
+    width: 22px;
+    height: 22px;
+    padding: 4px;
+    border-radius: 7px;
+    color: var(--archive-toast-accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .toast__message {
+    font-weight: 550;
+  }
+
+  .toast__action {
+    min-height: 23px;
+    padding: 3px 7px;
+    color: var(--archive-toast-accent);
+    background: transparent;
+    font-weight: 600;
+  }
+
+  .toast__close {
+    color: var(--text-2);
+  }
+
+  :is(.toast__action, .toast__close):hover {
+    background: var(--surface-hover);
+  }
+}
+
+:root[data-material="solid"] .toast.toast--archive {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* ─── Notes & view switch ───────────────────────────────────────────────── */
@@ -3090,6 +3210,10 @@ textarea:focus-visible {
 
 /* Compact task layout follows the window width, including while resizing. */
 @media (max-width: 225px) {
+  :root:has(.app--tasks) .toast.toast--archive {
+    bottom: 32px;
+  }
+
   :root[data-material="solid"] .app--tasks.app--manual-size {
     height: calc(100dvh - 16px);
   }
@@ -3188,4 +3312,10 @@ textarea:focus-visible {
       display: none;
     }
   }
+}
+
+/* Compact tasks scroll in .main-content, regular tasks in .task-list. */
+:root[data-platform="darwin"] .app--tasks :is(.main-content, .task-list, .task__note) {
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
 }

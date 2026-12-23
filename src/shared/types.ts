@@ -152,6 +152,7 @@ export interface FujianApi {
   clearLlmKey: () => Promise<AccountActionResult>
   generateNoteKeywords: (noteId: string) => Promise<NoteKeywordsResult>
   generateAllNoteKeywords: () => Promise<BulkKeywordsResult>
+  onWindowFocusChanged: (listener: (focused: boolean) => void) => () => void
   onThemeChanged: (listener: (theme: ThemeInfo) => void) => () => void
   onSettingsChanged: (listener: (payload: SettingsChangedPayload) => void) => () => void
   onAccountChanged: (listener: (state: AccountState) => void) => () => void

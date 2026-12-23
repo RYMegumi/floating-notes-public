@@ -139,14 +139,20 @@ export default function App() {
   const showToast = useCallback(
     (
       message: string,
-      options?: { tone?: 'success' | 'info' | 'error'; duration?: number; action?: ToastMessage['action'] }
+      options?: {
+        tone?: ToastMessage['tone']
+        duration?: number
+        action?: ToastMessage['action']
+        variant?: ToastMessage['variant']
+      }
     ) => {
       const id = ++toastIdRef.current
       setToast({
         id,
         message,
         tone: options?.tone ?? 'info',
-        ...(options?.action ? { action: options.action } : {})
+        ...(options?.action ? { action: options.action } : {}),
+        ...(options?.variant ? { variant: options.variant } : {})
       })
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
       toastTimerRef.current = window.setTimeout(
@@ -279,8 +285,8 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = theme.dark ? 'dark' : 'light'
-    root.style.setProperty('--accent', theme.accent)
-    root.style.setProperty('--on-accent', theme.onAccent)
+    root.style.setProperty('--system-accent', theme.accent)
+    root.style.setProperty('--system-on-accent', theme.onAccent)
   }, [theme])
 
   useEffect(() => {
@@ -749,7 +755,7 @@ export default function App() {
           task.id === taskId ? { ...task, archivedAt: null, updatedAt: stamp } : task
         )
       )
-      showToast(message ?? t('已恢复到任务列表'), { tone: 'success' })
+      showToast(message ?? t('已恢复到任务列表'), { tone: 'success', variant: 'archive' })
     },
     [commitTasks, showToast, t]
   )
@@ -782,8 +788,9 @@ export default function App() {
       )
       setExpandedId((current) => (current === taskId ? null : current))
       setContextMenu(null)
-      showToast(t('任务已归档，可在设置中随时找回'), {
+      showToast(t('已归档'), {
         tone: 'success',
+        variant: 'archive',
         action: { label: t('撤销'), onClick: () => restoreTask(taskId, t('已撤销归档')) }
       })
     },
@@ -800,7 +807,7 @@ export default function App() {
           note.id === noteId ? { ...note, archivedAt: null, updatedAt: stamp } : note
         )
       )
-      showToast(message ?? t('已恢复到随记'), { tone: 'success' })
+      showToast(message ?? t('已恢复到随记'), { tone: 'success', variant: 'archive' })
     },
     [commitNotes, showToast, t]
   )
@@ -826,6 +833,7 @@ export default function App() {
       setContextMenu(null)
       showToast(t('随记已归档，可在设置中随时找回'), {
         tone: 'success',
+        variant: 'archive',
         action: { label: t('撤销'), onClick: () => restoreNote(noteId, t('已撤销归档')) }
       })
     },

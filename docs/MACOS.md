@@ -11,6 +11,8 @@ macOS 版与 Windows 版共用同一套任务模型、本地存储、Supabase �
 - **原生玻璃**：macOS 26 (Tahoe) 使用 `NSGlassEffectView`（Liquid Glass）；
   macOS 13–15 回退到 Electron 的 `vibrancy: under-window`；两者都不可用时回退
   到半透明/纯色外观。
+- macOS 26 上，窗口失去焦点时切换为 Clear 玻璃，激活时恢复 Regular。
+  置顶和专注模式也遵循同一规则。文字明暗跟随当前主题。
 - **菜单栏挂件**：设置 `LSUIElement` 并隐藏 Dock 图标，关闭窗口（`Cmd+W`）会
   收进菜单栏，而不是退出。菜单栏图标左键显示/隐藏窗口，右键打开菜单。
 - **macOS 应用菜单**：`Cmd+N` 新建任务，`Cmd+,` 设置与归档，`Cmd+W` 关闭，
@@ -28,6 +30,7 @@ macOS 版与 Windows 版共用同一套任务模型、本地存储、Supabase �
 | --- | --- |
 | `src/main/platform/appearance.ts` | 窗口材质、macOS 26 检测、原生标题栏配置 |
 | `src/main/platform/glass.ts` | 懒加载可选的 `electron-liquid-glass`，安装 `NSGlassEffectView` |
+| `src/main/platform/glass-style.m` | 通过 AppKit 的 `NSGlassEffectView.style` 切换玻璃样式 |
 | `src/main/platform/menu.ts` | macOS 应用菜单与快捷键 |
 | `src/main/platform/autoStart.ts` | macOS Login Item 与 Windows 启动文件夹 |
 | `src/renderer/src/styles.css` | `data-platform="darwin"` 下的 SF 字体、玻璃覆盖色、控件样式 |
@@ -55,6 +58,9 @@ macOS 版与 Windows 版共用同一套任务模型、本地存储、Supabase �
 两端的 Supabase 数据和账号互通。
 
 ## 构建
+
+macOS 构建使用 Xcode 或 Command Line Tools 的 macOS 26 SDK 和 Node.js 头文件，
+为 arm64 和 x86_64 编译 `glass-style.node`。该模块缺失时仍可使用常规玻璃和失焦淡色效果。
 
 账号同步的配置在构建时读取项目根目录的 `.env.local`，它被 `.gitignore` 排除，
 不会从 Windows 的 clone 自动带过来。需要把 Windows 上的 `.env.local` 复制到 Mac

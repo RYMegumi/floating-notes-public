@@ -360,6 +360,16 @@ function createMainWindow(): void {
       addWarning(t('系统玻璃效果加载失败，已退回旧版半透明材质。'))
       window.setVibrancy('under-window')
     }
+
+    // A floating window can remain visible without being the key window.
+    // showInactive() also needs an initial state without a preceding blur.
+    const sendFocus = (focused: boolean) => {
+      if (!window.webContents.isDestroyed()) window.webContents.send('window:focus-changed', focused)
+    }
+    window.on('focus', () => sendFocus(true))
+    window.on('blur', () => sendFocus(false))
+    window.on('show', () => sendFocus(window.isFocused()))
+    window.webContents.on('dom-ready', () => sendFocus(window.isFocused()))
   }
   window.setMenuBarVisibility(false)
   window.webContents.setVisualZoomLevelLimits(1, 1).catch(() => undefined)

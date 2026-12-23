@@ -250,6 +250,7 @@ function mockInitialization(payload) {
     clearLlmKey: async () => ({ ok: true }),
     generateNoteKeywords: async () => ({ ok: false, error: '预览模式不调用模型。' }),
     generateAllNoteKeywords: async () => ({ ok: false, error: '预览模式不调用模型。' }),
+    onWindowFocusChanged: () => () => {},
     onThemeChanged: (handler) => subscribe(listeners.theme, handler),
     onSettingsChanged: (handler) => subscribe(listeners.settings, handler),
     onAccountChanged: (handler) => subscribe(listeners.account, handler),

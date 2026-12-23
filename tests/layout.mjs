@@ -215,6 +215,21 @@ try {
   const detail = page.locator('.task__note')
   check(await hasBalancedDetail(), '紧凑布局同样使用对称边距')
   check(await detail.evaluate((el) => el.scrollHeight > el.clientHeight), '紧凑布局的长备注可在原处滚动')
+  if (process.platform === 'darwin') {
+    const content = page.locator('.main-content')
+    check(
+      await content.evaluate((el) => [el, ...el.querySelectorAll('.task-list, .task__note')].every(
+        (node) => getComputedStyle(node).scrollbarWidth === 'none' && node.clientWidth === node.offsetWidth
+      )),
+      'macOS 待办列表和长备注隐藏滚动条且不预留轨道宽度'
+    )
+    await summary.hover()
+    await page.mouse.wheel(0, 500)
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.main-content')
+      return el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1
+    }, null, { timeout: 3000 })
+  }
   const archive = page.getByRole('button', { name: '归档', exact: true })
   await archive.scrollIntoViewIfNeeded()
   const [archiveBounds, compactGripBounds, scrolledTabs] = await Promise.all([

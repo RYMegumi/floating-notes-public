@@ -11,6 +11,7 @@ export interface ToastMessage {
   id: number
   message: string
   tone: 'success' | 'info' | 'error'
+  variant?: 'archive'
   action?: ToastAction
 }
 
@@ -24,7 +25,11 @@ export function Toast({ toast, onDismiss }: ToastProps) {
   const Icon = toast.tone === 'success' ? CircleCheck : toast.tone === 'error' ? CircleAlert : Info
 
   return createPortal(
-    <div className={`toast toast--${toast.tone}`} role="status" aria-live="polite">
+    <div
+      className={`toast toast--${toast.tone}${toast.variant === 'archive' ? ' toast--archive' : ''}`}
+      role="status"
+      aria-live="polite"
+    >
       <Icon className="toast__icon" size={15} strokeWidth={2} />
       <span className="toast__message">{toast.message}</span>
       {toast.action && (

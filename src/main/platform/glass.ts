@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import { join } from 'node:path'
 import { supportsLiquidGlass } from './appearance'
 
 interface LiquidGlassOptions {
@@ -31,6 +32,23 @@ function loadAddon(): LiquidGlassModule | null {
   return cachedAddon
 }
 
+type SetClear = (handle: Buffer, clear: boolean) => boolean
+
+function bindGlassStyle(window: BrowserWindow): void {
+  try {
+    const path = join(__dirname, 'glass-style.node')
+    const setClear = require(path) as SetClear
+    const update = (focused: boolean) =>
+      !window.isDestroyed() && setClear(window.getNativeWindowHandle(), !focused)
+    if (!update(window.isFocused())) return
+    window.on('focus', () => update(true))
+    window.on('blur', () => update(false))
+    window.on('show', () => update(window.isFocused()))
+  } catch (error) {
+    console.warn('[fujian] keeping regular glass:', error)
+  }
+}
+
 /**
  * Puts a native NSGlassEffectView behind the transparent web contents. This is
  * the macOS 26+ counterpart of Windows Acrylic; the renderer only paints
@@ -48,7 +66,9 @@ export function applyLiquidGlass(window: BrowserWindow): boolean {
       tintColor: '#00000000',
       opaque: false
     })
-    return id >= 0
+    if (id < 0) return false
+    bindGlassStyle(window)
+    return true
   } catch (error) {
     console.warn('[fujian] failed to install liquid glass:', error)
     return false

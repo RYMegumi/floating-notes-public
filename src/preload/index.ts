@@ -61,6 +61,8 @@ const api: FujianApi = {
     ipcRenderer.invoke('notes:generate-keywords', noteId) as Promise<NoteKeywordsResult>,
   generateAllNoteKeywords: () =>
     ipcRenderer.invoke('notes:generate-all-keywords') as Promise<BulkKeywordsResult>,
+  onWindowFocusChanged: (listener: (focused: boolean) => void) =>
+    subscribe<boolean>('window:focus-changed', listener),
   onThemeChanged: (listener: (theme: ThemeInfo) => void) =>
     subscribe<ThemeInfo>('theme:changed', listener),
   onSettingsChanged: (listener: (payload: SettingsChangedPayload) => void) =>

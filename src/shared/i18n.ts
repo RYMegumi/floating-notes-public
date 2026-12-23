@@ -98,7 +98,7 @@ const EN: Record<string, string> = {
   "关键词：{keywords}": "Keywords: {keywords}",
   "已恢复到任务列表": "Restored to tasks",
   "已恢复到随记": "Restored to notes",
-  "任务已归档，可在设置中随时找回": "Task archived. Find it in Settings.",
+  "已归档": "Archived",
   "随记已归档，可在设置中随时找回": "Note archived. Find it in Settings.",
   "已撤销归档": "Archive undone",
   "撤销": "Undo",

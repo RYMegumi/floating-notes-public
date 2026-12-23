@@ -54,6 +54,7 @@
     "copyright": "Copyright © 2026 Fujian",
     "asar": true,
     "asarUnpack": [
+      "out/main/glass-style.node",
       "node_modules/electron-liquid-glass/**/*"
     ],
     "directories": {
